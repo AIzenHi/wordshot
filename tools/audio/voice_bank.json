@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "note": "WordShot 角色语音台词库（6 角色 × 8 事件 = 48 条）。text 同时是 TTS 朗读稿与字幕文本（字幕与语音一致）。声线使用本地 TTS 服务的 gw_* 音色；语音仅供本机个人游玩，请勿单独对外分发或商用。",
+  "voices": {
+    "nova": {"voice": "gw_gpt", "tone": "声线：成熟干净的中音女声，从容笃定，逻辑重音清晰，像靠谱的大姐头。"},
+    "mira": {"voice": "gw_gemini", "tone": "声线：机灵顽皮的猫系少女音，音高偏高、字头轻巧、短句带弹性，笑意藏在声音里。"},
+    "blaze": {"voice": "gw_ds", "tone": "声线：清亮甜软、带一点奶气的少女音，冲劲十足，尾音上扬带元气笑意。"},
+    "luna": {"voice": "gw_kimi", "tone": "声线：清澈柔软、带书卷气的少女声，轻声细语却坚定，句尾轻柔。"},
+    "volt": {"voice": "gw_glm", "tone": "声线：清亮利落、带一点少年气的年轻女声，语速中等，句尾收得干净，活泼又自信。"},
+    "echo": {"voice": "gw_claude", "tone": "声线：清冷克制、字字清晰的年轻女声，有条理、不外露，偶尔透出一点温柔。"}
+  },
+  "events": {
+    "select": "角色登场语音：元气、自信、有记忆点，像游戏角色出场台词，语气上扬，语速稍快。",
+    "round_start": "回合开始提示：短促清晰，像在提醒玩家准备答题，语速稍快。",
+    "correct": "答对了：开心、肯定，语速快，句尾上扬。",
+    "perfect": "完美命中：惊喜赞叹，语气最高涨，一句说完就收。",
+    "wrong": "打错词：有点着急或惋惜，但不是在骂人，短句。",
+    "hit": "被单词撞到：吃痛惊呼，带一点委屈，短促。",
+    "finish_win": "通关胜利：欢呼、激动、骄傲，一句说完就收。",
+    "finish_lose": "挑战失败：有点失落但不气馁，带点不服或自我打气，收得干净。"
+  },
+  "lines": [
+    {"hero": "nova", "event": "select", "text": "诺瓦上线，题库已加载完毕。"},
+    {"hero": "nova", "event": "round_start", "text": "下一句台词，瞄准空格再开火。"},
+    {"hero": "nova", "event": "correct", "text": "答对了，这句台词归你了。"},
+    {"hero": "nova", "event": "perfect", "text": "完美！一枪命中，干净利落。"},
+    {"hero": "nova", "event": "wrong", "text": "这个词不对哦，再想想。"},
+    {"hero": "nova", "event": "hit", "text": "被单词撞到了啦！"},
+    {"hero": "nova", "event": "finish_win", "text": "全部通关，今晚的台词王就是你。"},
+    {"hero": "nova", "event": "finish_lose", "text": "没关系，错题我都记下了，再来一次。"},
+
+    {"hero": "mira", "event": "select", "text": "米拉登场！换弹超快的喵！"},
+    {"hero": "mira", "event": "round_start", "text": "这一句台词，看本喵一枪搞定喵！"},
+    {"hero": "mira", "event": "correct", "text": "喵！答对啦，本喵的眼光不会错。"},
+    {"hero": "mira", "event": "perfect", "text": "完美喵！连空枪都没有，厉害吧！"},
+    {"hero": "mira", "event": "wrong", "text": "这个词不对喵，猫猫摇头。"},
+    {"hero": "mira", "event": "hit", "text": "喵呜！被单词砸到脑袋了啦！"},
+    {"hero": "mira", "event": "finish_win", "text": "全对通关喵！快给本喵小鱼干！"},
+    {"hero": "mira", "event": "finish_lose", "text": "哼，就差一点点喵，下次一定赢！"},
+
+    {"hero": "blaze", "event": "select", "text": "布雷兹，开火！今天要拿最高分！"},
+    {"hero": "blaze", "event": "round_start", "text": "台词来啦！让我一枪把它点燃！"},
+    {"hero": "blaze", "event": "correct", "text": "答对啦！燃起来了！"},
+    {"hero": "blaze", "event": "perfect", "text": "完美！这一枪火候刚刚好！"},
+    {"hero": "blaze", "event": "wrong", "text": "哎呀，打错词了，手快了点！"},
+    {"hero": "blaze", "event": "hit", "text": "呜哇！撞得我眼冒金星！"},
+    {"hero": "blaze", "event": "finish_win", "text": "通关啦！这分数，燃到爆！"},
+    {"hero": "blaze", "event": "finish_lose", "text": "可恶，血太薄了，下次一口气冲到底！"},
+
+    {"hero": "luna", "event": "select", "text": "露娜。台词像星图，慢慢读，慢慢瞄准。"},
+    {"hero": "luna", "event": "round_start", "text": "句子来了。别着急，像看星星一样看它。"},
+    {"hero": "luna", "event": "correct", "text": "答对了。这句话，很美。"},
+    {"hero": "luna", "event": "perfect", "text": "完美。像流星划过夜空一样精准。"},
+    {"hero": "luna", "event": "wrong", "text": "这个词，好像不太对。"},
+    {"hero": "luna", "event": "hit", "text": "啊，被单词撞到了。星星掉了一颗。"},
+    {"hero": "luna", "event": "finish_win", "text": "全部答对。今晚的星空，属于我们。"},
+    {"hero": "luna", "event": "finish_lose", "text": "没关系的。月光会照着我们，再来一次。"},
+
+    {"hero": "volt", "event": "select", "text": "伏特上线！电量满格，弹匣也满格！"},
+    {"hero": "volt", "event": "round_start", "text": "下一题！算力全开，锁定正确单词！"},
+    {"hero": "volt", "event": "correct", "text": "答对！计算正确，得分到手！"},
+    {"hero": "volt", "event": "perfect", "text": "完美！快得像一道闪电！"},
+    {"hero": "volt", "event": "wrong", "text": "哎哟，选错词了，得重新算一下！"},
+    {"hero": "volt", "event": "hit", "text": "触电啦！单词撞到我头上了！"},
+    {"hero": "volt", "event": "finish_win", "text": "满分通关！这就是最优解！"},
+    {"hero": "volt", "event": "finish_lose", "text": "差一点点。电量还够，再来一局！"},
+
+    {"hero": "echo", "event": "select", "text": "艾可。声波护盾已就绪，请安静地听题。"},
+    {"hero": "echo", "event": "round_start", "text": "听好这句台词。听完了，再开枪。"},
+    {"hero": "echo", "event": "correct", "text": "答对了。台词和旋律，刚好对上。"},
+    {"hero": "echo", "event": "perfect", "text": "完美。这一个音符，分毫不差。"},
+    {"hero": "echo", "event": "wrong", "text": "这个词不对。没关系，再听一次。"},
+    {"hero": "echo", "event": "hit", "text": "护盾，被撞到了。安静一点。"},
+    {"hero": "echo", "event": "finish_win", "text": "通关。这一场演出，很完整。"},
+    {"hero": "echo", "event": "finish_lose", "text": "结束。留点遗憾，下次唱得更好。"}
+  ]
+}

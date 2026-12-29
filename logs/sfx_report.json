@@ -1,0 +1,90 @@
+{
+ "sr": 48000,
+ "target_peak_db": -1.5,
+ "items": [
+  {
+   "name": "shot",
+   "sec": 0.32,
+   "peak_db": -1.5,
+   "bytes": 61484
+  },
+  {
+   "name": "hit_correct",
+   "sec": 0.55,
+   "peak_db": -1.5,
+   "bytes": 105644
+  },
+  {
+   "name": "wrong",
+   "sec": 0.5,
+   "peak_db": -1.5,
+   "bytes": 96044
+  },
+  {
+   "name": "damage",
+   "sec": 0.75,
+   "peak_db": -1.5,
+   "bytes": 144044
+  },
+  {
+   "name": "reload",
+   "sec": 0.62,
+   "peak_db": -1.5,
+   "bytes": 119084
+  },
+  {
+   "name": "round_start",
+   "sec": 0.8,
+   "peak_db": -1.5,
+   "bytes": 153644
+  },
+  {
+   "name": "combo",
+   "sec": 0.5,
+   "peak_db": -1.5,
+   "bytes": 96044
+  },
+  {
+   "name": "perfect",
+   "sec": 1.1,
+   "peak_db": -1.5,
+   "bytes": 211244
+  },
+  {
+   "name": "record",
+   "sec": 1.2,
+   "peak_db": -1.5,
+   "bytes": 230444
+  },
+  {
+   "name": "ui_move",
+   "sec": 0.11,
+   "peak_db": -1.5,
+   "bytes": 21164
+  },
+  {
+   "name": "ui_confirm",
+   "sec": 0.34,
+   "peak_db": -1.5,
+   "bytes": 65324
+  },
+  {
+   "name": "game_over",
+   "sec": 1.7,
+   "peak_db": -1.5,
+   "bytes": 326444
+  },
+  {
+   "name": "shield_break",
+   "sec": 0.6,
+   "peak_db": -1.5,
+   "bytes": 115244
+  },
+  {
+   "name": "word_whoosh",
+   "sec": 0.42,
+   "peak_db": -1.5,
+   "bytes": 80684
+  }
+ ]
+}

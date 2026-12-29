@@ -1,0 +1,441 @@
+{
+ "target_peak_db": -1.5,
+ "items": [
+  {
+   "hero": "blaze",
+   "event": "correct",
+   "raw_sec": 2.64,
+   "sec": 2.635,
+   "peak_db": -1.5,
+   "rms_db": -18.0,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "finish_lose",
+   "raw_sec": 4.08,
+   "sec": 4.08,
+   "peak_db": -1.5,
+   "rms_db": -19.52,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "finish_win",
+   "raw_sec": 3.04,
+   "sec": 3.04,
+   "peak_db": -1.5,
+   "rms_db": -16.93,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "hit",
+   "raw_sec": 3.12,
+   "sec": 3.115,
+   "peak_db": -1.5,
+   "rms_db": -19.19,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "perfect",
+   "raw_sec": 3.28,
+   "sec": 3.28,
+   "peak_db": -1.5,
+   "rms_db": -16.66,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "round_start",
+   "raw_sec": 3.68,
+   "sec": 3.17,
+   "peak_db": -1.5,
+   "rms_db": -15.62,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "select",
+   "raw_sec": 3.04,
+   "sec": 3.035,
+   "peak_db": -1.5,
+   "rms_db": -14.92,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "wrong",
+   "raw_sec": 3.92,
+   "sec": 3.17,
+   "peak_db": -1.5,
+   "rms_db": -18.47,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "correct",
+   "raw_sec": 3.44,
+   "sec": 3.365,
+   "peak_db": -1.5,
+   "rms_db": -22.74,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "finish_lose",
+   "raw_sec": 4.56,
+   "sec": 4.56,
+   "peak_db": -1.5,
+   "rms_db": -19.22,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "finish_win",
+   "raw_sec": 5.2,
+   "sec": 5.175,
+   "peak_db": -1.5,
+   "rms_db": -21.0,
+   "ok": false
+  },
+  {
+   "hero": "echo",
+   "event": "hit",
+   "raw_sec": 2.8,
+   "sec": 2.765,
+   "peak_db": -1.5,
+   "rms_db": -18.74,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "perfect",
+   "raw_sec": 3.28,
+   "sec": 3.275,
+   "peak_db": -1.5,
+   "rms_db": -17.54,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "round_start",
+   "raw_sec": 3.2,
+   "sec": 3.165,
+   "peak_db": -1.5,
+   "rms_db": -17.22,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "select",
+   "raw_sec": 4.16,
+   "sec": 4.15,
+   "peak_db": -1.5,
+   "rms_db": -19.48,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "wrong",
+   "raw_sec": 3.36,
+   "sec": 3.36,
+   "peak_db": -1.5,
+   "rms_db": -18.67,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "correct",
+   "raw_sec": 3.04,
+   "sec": 3.035,
+   "peak_db": -1.5,
+   "rms_db": -18.32,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "finish_lose",
+   "raw_sec": 3.52,
+   "sec": 3.52,
+   "peak_db": -1.5,
+   "rms_db": -17.4,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "finish_win",
+   "raw_sec": 4.24,
+   "sec": 4.24,
+   "peak_db": -1.5,
+   "rms_db": -17.78,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "hit",
+   "raw_sec": 4.56,
+   "sec": 4.525,
+   "peak_db": -1.5,
+   "rms_db": -19.25,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "perfect",
+   "raw_sec": 3.28,
+   "sec": 3.28,
+   "peak_db": -1.5,
+   "rms_db": -12.5,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "round_start",
+   "raw_sec": 5.52,
+   "sec": 5.5,
+   "peak_db": -1.5,
+   "rms_db": -15.81,
+   "ok": false
+  },
+  {
+   "hero": "luna",
+   "event": "select",
+   "raw_sec": 4.4,
+   "sec": 4.395,
+   "peak_db": -1.5,
+   "rms_db": -14.26,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "wrong",
+   "raw_sec": 2.96,
+   "sec": 2.96,
+   "peak_db": -1.5,
+   "rms_db": -17.84,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "correct",
+   "raw_sec": 3.12,
+   "sec": 3.12,
+   "peak_db": -1.5,
+   "rms_db": -17.32,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "finish_lose",
+   "raw_sec": 3.84,
+   "sec": 2.85,
+   "peak_db": -1.5,
+   "rms_db": -16.15,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "finish_win",
+   "raw_sec": 2.8,
+   "sec": 2.8,
+   "peak_db": -1.5,
+   "rms_db": -15.07,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "hit",
+   "raw_sec": 4.32,
+   "sec": 3.51,
+   "peak_db": -1.5,
+   "rms_db": -14.85,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "perfect",
+   "raw_sec": 3.84,
+   "sec": 3.835,
+   "peak_db": -1.5,
+   "rms_db": -16.88,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "round_start",
+   "raw_sec": 3.36,
+   "sec": 3.325,
+   "peak_db": -1.5,
+   "rms_db": -15.86,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "select",
+   "raw_sec": 3.28,
+   "sec": 3.27,
+   "peak_db": -1.5,
+   "rms_db": -18.81,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "wrong",
+   "raw_sec": 2.24,
+   "sec": 2.24,
+   "peak_db": -1.5,
+   "rms_db": -17.31,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "correct",
+   "raw_sec": 2.32,
+   "sec": 2.315,
+   "peak_db": -1.5,
+   "rms_db": -18.49,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "finish_lose",
+   "raw_sec": 3.28,
+   "sec": 3.185,
+   "peak_db": -1.5,
+   "rms_db": -20.61,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "finish_win",
+   "raw_sec": 3.92,
+   "sec": 3.91,
+   "peak_db": -1.5,
+   "rms_db": -16.49,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "hit",
+   "raw_sec": 1.92,
+   "sec": 1.365,
+   "peak_db": -1.5,
+   "rms_db": -16.27,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "perfect",
+   "raw_sec": 3.44,
+   "sec": 3.31,
+   "peak_db": -1.5,
+   "rms_db": -16.86,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "round_start",
+   "raw_sec": 3.36,
+   "sec": 3.285,
+   "peak_db": -1.5,
+   "rms_db": -18.77,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "select",
+   "raw_sec": 3.04,
+   "sec": 2.945,
+   "peak_db": -1.5,
+   "rms_db": -16.12,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "wrong",
+   "raw_sec": 2.16,
+   "sec": 2.005,
+   "peak_db": -1.5,
+   "rms_db": -17.11,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "correct",
+   "raw_sec": 3.44,
+   "sec": 3.435,
+   "peak_db": -1.5,
+   "rms_db": -18.89,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "finish_lose",
+   "raw_sec": 3.92,
+   "sec": 3.745,
+   "peak_db": -1.5,
+   "rms_db": -20.54,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "finish_win",
+   "raw_sec": 4.48,
+   "sec": 3.21,
+   "peak_db": -1.5,
+   "rms_db": -19.28,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "hit",
+   "raw_sec": 3.28,
+   "sec": 2.63,
+   "peak_db": -1.5,
+   "rms_db": -16.3,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "perfect",
+   "raw_sec": 3.44,
+   "sec": 3.145,
+   "peak_db": -1.5,
+   "rms_db": -19.54,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "round_start",
+   "raw_sec": 3.84,
+   "sec": 3.835,
+   "peak_db": -1.5,
+   "rms_db": -19.42,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "select",
+   "raw_sec": 4.64,
+   "sec": 4.505,
+   "peak_db": -1.5,
+   "rms_db": -18.41,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "wrong",
+   "raw_sec": 2.56,
+   "sec": 2.525,
+   "peak_db": -1.5,
+   "rms_db": -19.42,
+   "ok": true
+  }
+ ],
+ "bad": [
+  "echo/finish_win",
+  "luna/round_start"
+ ]
+}

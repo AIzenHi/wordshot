@@ -1,0 +1,606 @@
+[
+  {
+    "id": "nova",
+    "name": "Nova",
+    "file": "nova.glb",
+    "path": "assets/heroes/nova.glb",
+    "size_bytes": 850484,
+    "blender": {
+      "vertices": 14116,
+      "tris": 27516,
+      "materials": [
+        "NovaHair",
+        "NovaSkin",
+        "NovaWhite",
+        "NovaAccent",
+        "NovaDark",
+        "NovaGlow",
+        "NovaSkirt",
+        "NovaMain",
+        "NovaEye",
+        "NovaEyeDark",
+        "NovaEyeHi",
+        "NovaLash",
+        "NovaBrow",
+        "NovaBlush",
+        "NovaNose",
+        "NovaMouth",
+        "NovaTongue",
+        "NovaHairHi",
+        "NovaSpark"
+      ],
+      "emissive_materials": [
+        "NovaHair",
+        "NovaGlow",
+        "NovaEye",
+        "NovaEyeHi",
+        "NovaBlush",
+        "NovaMouth",
+        "NovaHairHi",
+        "NovaSpark"
+      ],
+      "bbox_min": [
+        -0.3791,
+        -0.2789,
+        0.0
+      ],
+      "bbox_max": [
+        0.3791,
+        0.3306,
+        1.6
+      ],
+      "bbox_size": [
+        0.7582,
+        0.6095,
+        1.6
+      ]
+    },
+    "glb": {
+      "magic": "glTF",
+      "version": 2,
+      "declared_length": 850484,
+      "actual_length": 850484,
+      "mesh_count": 1,
+      "primitive_count": 19,
+      "materials_count": 19,
+      "emissive_materials": [
+        "NovaHair",
+        "NovaGlow",
+        "NovaEye",
+        "NovaEyeHi",
+        "NovaBlush",
+        "NovaMouth",
+        "NovaHairHi",
+        "NovaSpark"
+      ],
+      "total_triangles": 27516,
+      "gltf_bbox_min": [
+        -0.3791,
+        0,
+        -0.3306
+      ],
+      "gltf_bbox_max": [
+        0.3791,
+        1.6,
+        0.2789
+      ],
+      "gltf_bbox_size_xyz": [
+        0.7582,
+        1.6,
+        0.6095
+      ]
+    },
+    "checks": {
+      "exists": true,
+      "magic_ok": true,
+      "height_ok": true,
+      "feet_y0": true,
+      "tris_ok": true,
+      "emissive_present": true,
+      "front_plus_z": true
+    }
+  },
+  {
+    "id": "mira",
+    "name": "Mira",
+    "file": "mira.glb",
+    "path": "assets/heroes/mira.glb",
+    "size_bytes": 824400,
+    "blender": {
+      "vertices": 13498,
+      "tris": 26304,
+      "materials": [
+        "MiraDark",
+        "MiraSkin",
+        "MiraWhite",
+        "MiraAccent",
+        "MiraGlow",
+        "MiraSkirt",
+        "MiraMain",
+        "MiraMetal",
+        "MiraEye",
+        "MiraEyeDark",
+        "MiraEyeHi",
+        "MiraLash",
+        "MiraBrow",
+        "MiraBlush",
+        "MiraNose",
+        "MiraMouth",
+        "MiraHair",
+        "MiraHairHi",
+        "MiraSpark"
+      ],
+      "emissive_materials": [
+        "MiraGlow",
+        "MiraEye",
+        "MiraEyeHi",
+        "MiraBlush",
+        "MiraMouth",
+        "MiraHair",
+        "MiraHairHi",
+        "MiraSpark"
+      ],
+      "bbox_min": [
+        -0.7353,
+        -0.3022,
+        0.0
+      ],
+      "bbox_max": [
+        0.7353,
+        0.3941,
+        1.52
+      ],
+      "bbox_size": [
+        1.4706,
+        0.6963,
+        1.52
+      ]
+    },
+    "glb": {
+      "magic": "glTF",
+      "version": 2,
+      "declared_length": 824400,
+      "actual_length": 824400,
+      "mesh_count": 1,
+      "primitive_count": 19,
+      "materials_count": 19,
+      "emissive_materials": [
+        "MiraGlow",
+        "MiraEye",
+        "MiraEyeHi",
+        "MiraBlush",
+        "MiraMouth",
+        "MiraHair",
+        "MiraHairHi",
+        "MiraSpark"
+      ],
+      "total_triangles": 26304,
+      "gltf_bbox_min": [
+        -0.7353,
+        0,
+        -0.3941
+      ],
+      "gltf_bbox_max": [
+        0.7353,
+        1.52,
+        0.3022
+      ],
+      "gltf_bbox_size_xyz": [
+        1.4706,
+        1.52,
+        0.6963
+      ]
+    },
+    "checks": {
+      "exists": true,
+      "magic_ok": true,
+      "height_ok": true,
+      "feet_y0": true,
+      "tris_ok": true,
+      "emissive_present": true,
+      "front_plus_z": true
+    }
+  },
+  {
+    "id": "blaze",
+    "name": "Blaze",
+    "file": "blaze.glb",
+    "path": "assets/heroes/blaze.glb",
+    "size_bytes": 683264,
+    "blender": {
+      "vertices": 11386,
+      "tris": 22228,
+      "materials": [
+        "BlazeHair",
+        "BlazeSkin",
+        "BlazeAccent",
+        "BlazeDark",
+        "BlazeGlow",
+        "BlazeSkirt",
+        "BlazeWhite",
+        "BlazeMain",
+        "BlazeEye",
+        "BlazeEyeDark",
+        "BlazeEyeHi",
+        "BlazeLash",
+        "BlazeBrow",
+        "BlazeBlush",
+        "BlazeNose",
+        "BlazeMouth",
+        "BlazeHairHi"
+      ],
+      "emissive_materials": [
+        "BlazeHair",
+        "BlazeGlow",
+        "BlazeEye",
+        "BlazeEyeHi",
+        "BlazeBlush",
+        "BlazeMouth",
+        "BlazeHairHi"
+      ],
+      "bbox_min": [
+        -0.4241,
+        -0.2929,
+        0.0
+      ],
+      "bbox_max": [
+        0.4241,
+        0.2929,
+        1.56
+      ],
+      "bbox_size": [
+        0.8481,
+        0.5857,
+        1.56
+      ]
+    },
+    "glb": {
+      "magic": "glTF",
+      "version": 2,
+      "declared_length": 683264,
+      "actual_length": 683264,
+      "mesh_count": 1,
+      "primitive_count": 17,
+      "materials_count": 17,
+      "emissive_materials": [
+        "BlazeHair",
+        "BlazeGlow",
+        "BlazeEye",
+        "BlazeEyeHi",
+        "BlazeBlush",
+        "BlazeMouth",
+        "BlazeHairHi"
+      ],
+      "total_triangles": 22228,
+      "gltf_bbox_min": [
+        -0.4241,
+        0,
+        -0.2929
+      ],
+      "gltf_bbox_max": [
+        0.4241,
+        1.56,
+        0.2929
+      ],
+      "gltf_bbox_size_xyz": [
+        0.8481,
+        1.56,
+        0.5857
+      ]
+    },
+    "checks": {
+      "exists": true,
+      "magic_ok": true,
+      "height_ok": true,
+      "feet_y0": true,
+      "tris_ok": true,
+      "emissive_present": true,
+      "front_plus_z": true
+    }
+  },
+  {
+    "id": "luna",
+    "name": "Luna",
+    "file": "luna.glb",
+    "path": "assets/heroes/luna.glb",
+    "size_bytes": 729408,
+    "blender": {
+      "vertices": 12296,
+      "tris": 24044,
+      "materials": [
+        "LunaHair",
+        "LunaSkin",
+        "LunaWhite",
+        "LunaAccent",
+        "LunaDark",
+        "LunaGlow",
+        "LunaSkirt",
+        "LunaMain",
+        "LunaEye",
+        "LunaEyeDark",
+        "LunaEyeHi",
+        "LunaLash",
+        "LunaBrow",
+        "LunaBlush",
+        "LunaNose",
+        "LunaMouth",
+        "LunaHairHi",
+        "LunaAccentGlow",
+        "LunaMetal"
+      ],
+      "emissive_materials": [
+        "LunaHair",
+        "LunaGlow",
+        "LunaEye",
+        "LunaEyeHi",
+        "LunaBlush",
+        "LunaMouth",
+        "LunaHairHi",
+        "LunaAccentGlow"
+      ],
+      "bbox_min": [
+        -0.616,
+        -0.3891,
+        0.0
+      ],
+      "bbox_max": [
+        0.616,
+        0.3898,
+        1.58
+      ],
+      "bbox_size": [
+        1.2319,
+        0.7789,
+        1.58
+      ]
+    },
+    "glb": {
+      "magic": "glTF",
+      "version": 2,
+      "declared_length": 729408,
+      "actual_length": 729408,
+      "mesh_count": 1,
+      "primitive_count": 19,
+      "materials_count": 19,
+      "emissive_materials": [
+        "LunaHair",
+        "LunaGlow",
+        "LunaEye",
+        "LunaEyeHi",
+        "LunaBlush",
+        "LunaMouth",
+        "LunaHairHi",
+        "LunaAccentGlow"
+      ],
+      "total_triangles": 24044,
+      "gltf_bbox_min": [
+        -0.616,
+        0,
+        -0.3898
+      ],
+      "gltf_bbox_max": [
+        0.616,
+        1.58,
+        0.3891
+      ],
+      "gltf_bbox_size_xyz": [
+        1.2319,
+        1.58,
+        0.7789
+      ]
+    },
+    "checks": {
+      "exists": true,
+      "magic_ok": true,
+      "height_ok": true,
+      "feet_y0": true,
+      "tris_ok": true,
+      "emissive_present": true,
+      "front_plus_z": true
+    }
+  },
+  {
+    "id": "volt",
+    "name": "Volt",
+    "file": "volt.glb",
+    "path": "assets/heroes/volt.glb",
+    "size_bytes": 723836,
+    "blender": {
+      "vertices": 12090,
+      "tris": 23592,
+      "materials": [
+        "VoltHair",
+        "VoltSkin",
+        "VoltWhite",
+        "VoltAccent",
+        "VoltDark",
+        "VoltGlow",
+        "VoltSkirt",
+        "VoltMain",
+        "VoltEye",
+        "VoltEyeDark",
+        "VoltEyeHi",
+        "VoltLash",
+        "VoltBrow",
+        "VoltBlush",
+        "VoltNose",
+        "VoltMouth",
+        "VoltTongue",
+        "VoltHairHi",
+        "VoltSpark",
+        "VoltAccentGlow"
+      ],
+      "emissive_materials": [
+        "VoltHair",
+        "VoltGlow",
+        "VoltEye",
+        "VoltEyeHi",
+        "VoltBlush",
+        "VoltMouth",
+        "VoltHairHi",
+        "VoltSpark",
+        "VoltAccentGlow"
+      ],
+      "bbox_min": [
+        -0.7097,
+        -0.2885,
+        0.0
+      ],
+      "bbox_max": [
+        0.7097,
+        0.3354,
+        1.54
+      ],
+      "bbox_size": [
+        1.4193,
+        0.6238,
+        1.54
+      ]
+    },
+    "glb": {
+      "magic": "glTF",
+      "version": 2,
+      "declared_length": 723836,
+      "actual_length": 723836,
+      "mesh_count": 1,
+      "primitive_count": 20,
+      "materials_count": 20,
+      "emissive_materials": [
+        "VoltHair",
+        "VoltGlow",
+        "VoltEye",
+        "VoltEyeHi",
+        "VoltBlush",
+        "VoltMouth",
+        "VoltHairHi",
+        "VoltSpark",
+        "VoltAccentGlow"
+      ],
+      "total_triangles": 23592,
+      "gltf_bbox_min": [
+        -0.7097,
+        0,
+        -0.3354
+      ],
+      "gltf_bbox_max": [
+        0.7097,
+        1.54,
+        0.2885
+      ],
+      "gltf_bbox_size_xyz": [
+        1.4193,
+        1.54,
+        0.6238
+      ]
+    },
+    "checks": {
+      "exists": true,
+      "magic_ok": true,
+      "height_ok": true,
+      "feet_y0": true,
+      "tris_ok": true,
+      "emissive_present": true,
+      "front_plus_z": true
+    }
+  },
+  {
+    "id": "echo",
+    "name": "Echo",
+    "file": "echo.glb",
+    "path": "assets/heroes/echo.glb",
+    "size_bytes": 804348,
+    "blender": {
+      "vertices": 13276,
+      "tris": 25860,
+      "materials": [
+        "EchoDark",
+        "EchoSkin",
+        "EchoWhite",
+        "EchoAccent",
+        "EchoGlow",
+        "EchoSkirt",
+        "EchoMain",
+        "EchoEye",
+        "EchoEyeDark",
+        "EchoEyeHi",
+        "EchoLash",
+        "EchoBrow",
+        "EchoBlush",
+        "EchoNose",
+        "EchoMouth",
+        "EchoHair",
+        "EchoHairHi",
+        "EchoSpark"
+      ],
+      "emissive_materials": [
+        "EchoGlow",
+        "EchoEye",
+        "EchoEyeHi",
+        "EchoBlush",
+        "EchoMouth",
+        "EchoHair",
+        "EchoHairHi",
+        "EchoSpark"
+      ],
+      "bbox_min": [
+        -0.5918,
+        -0.2977,
+        0.0
+      ],
+      "bbox_max": [
+        0.5918,
+        0.2977,
+        1.56
+      ],
+      "bbox_size": [
+        1.1836,
+        0.5955,
+        1.56
+      ]
+    },
+    "glb": {
+      "magic": "glTF",
+      "version": 2,
+      "declared_length": 804348,
+      "actual_length": 804348,
+      "mesh_count": 1,
+      "primitive_count": 18,
+      "materials_count": 18,
+      "emissive_materials": [
+        "EchoGlow",
+        "EchoEye",
+        "EchoEyeHi",
+        "EchoBlush",
+        "EchoMouth",
+        "EchoHair",
+        "EchoHairHi",
+        "EchoSpark"
+      ],
+      "total_triangles": 25860,
+      "gltf_bbox_min": [
+        -0.5918,
+        0,
+        -0.2977
+      ],
+      "gltf_bbox_max": [
+        0.5918,
+        1.56,
+        0.2977
+      ],
+      "gltf_bbox_size_xyz": [
+        1.1836,
+        1.56,
+        0.5955
+      ]
+    },
+    "checks": {
+      "exists": true,
+      "magic_ok": true,
+      "height_ok": true,
+      "feet_y0": true,
+      "tris_ok": true,
+      "emissive_present": true,
+      "front_plus_z": true
+    }
+  }
+]
