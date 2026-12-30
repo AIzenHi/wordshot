@@ -8,6 +8,8 @@
 > **音频说明**：`audio/voice/` 的人声为游戏用合成配音，仅供本机个人游玩，请勿单独对外分发或商用。
 > **License**：MIT（见 `LICENSE`）；字体为 OFL（见 `fonts/OFL-*.txt`）。
 
+> **▶ 在线试玩（网页版）**：<https://aizenhi.github.io/wordshot/> —— 同一份源码的 Godot Web 导出（WebGL2 / Compatibility 渲染），打开即玩；首次加载需下载约 80 MB 资源，请稍候。网页版由 `gh-pages` 分支托管（只含 `build/web/` 导出产物；源码在 `main`）。网页版不含电影剧照（`assets/stills/` 版权物不入库）与 6 个角色的专属台词朗读（已排除以控制包体，命中时回退通用朗读）。
+
 ---
 
 ## 1. 玩法与按键

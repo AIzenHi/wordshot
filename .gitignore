@@ -36,3 +36,15 @@ tools/audio/*_v2*.py
 # M2 build intermediates / review-only material (kept on disk, not published)
 tools/blender/textures/
 tools/blender/lineup_v2.png
+build/
+# Editor-generated import metadata is not tracked, except the "keep" stubs that make
+# raw .glb/.wav/.ogg/.png files ship verbatim in exported builds (the game loads them at runtime).
+*.import
+!assets/heroes/*.glb.import
+!audio/sfx/*.wav.import
+!audio/music/*.ogg.import
+!audio/voice/*/*.wav.import
+!audio/voice/quotes/*.wav.import
+!ui/portraits/*.png.import
+!ui/cutins/*.png.import
+*.uid
