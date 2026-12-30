@@ -32,3 +32,7 @@ tools/blender/make_nova_textures.py
 tools/blender/stitch_v2.py
 tools/blender/*_v2*.py
 tools/audio/*_v2*.py
+
+# M2 build intermediates / review-only material (kept on disk, not published)
+tools/blender/textures/
+tools/blender/lineup_v2.png

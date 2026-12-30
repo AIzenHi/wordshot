@@ -1,0 +1,461 @@
+{
+ "nova": {
+  "glb": {
+   "magic": "glTF",
+   "version": 2,
+   "length": 1207060,
+   "actual": 1207060,
+   "materials": 19,
+   "material_names": [
+    "NovaV2Hair",
+    "NovaV2Skin",
+    "NovaV2White",
+    "NovaV2Orange",
+    "NovaV2CyanGlow",
+    "NovaV2Sole",
+    "NovaV2Skirt",
+    "NovaV2Dark",
+    "NovaV2Star",
+    "NovaV2Bodice",
+    "NovaV2Eye",
+    "NovaV2EyeL",
+    "NovaV2Mouth",
+    "NovaV2Blush",
+    "NovaV2SkinShade",
+    "NovaV2Brow",
+    "NovaV2HairCap",
+    "NovaV2HairHi",
+    "NovaV2Cyan"
+   ],
+   "images": 7,
+   "textures": 13,
+   "emissive": [
+    "NovaV2Hair",
+    "NovaV2CyanGlow",
+    "NovaV2Star",
+    "NovaV2Bodice",
+    "NovaV2Eye",
+    "NovaV2EyeL",
+    "NovaV2Mouth",
+    "NovaV2Blush",
+    "NovaV2HairCap",
+    "NovaV2HairHi"
+   ],
+   "tris": 33910,
+   "bbox_min": [
+    -0.1926,
+    0,
+    -0.1818
+   ],
+   "bbox_max": [
+    0.1926,
+    1.5,
+    0.1818
+   ],
+   "bbox_size": [
+    0.3852,
+    1.5,
+    0.3636
+   ]
+  },
+  "path": "assets/heroes/nova.glb",
+  "size_bytes": 1207060
+ },
+ "mira": {
+  "glb": {
+   "magic": "glTF",
+   "version": 2,
+   "length": 1581332,
+   "actual": 1581332,
+   "materials": 23,
+   "material_names": [
+    "MiraV2Hair",
+    "MiraV2Skin",
+    "MiraV2White",
+    "MiraV2Pink",
+    "MiraV2Glow",
+    "MiraV2Sole",
+    "MiraV2Skirt",
+    "MiraV2Dark",
+    "MiraV2PinkSoft",
+    "MiraV2Star",
+    "MiraV2Bodice",
+    "MiraV2MintDeep",
+    "MiraV2Gold",
+    "MiraV2Eye",
+    "MiraV2EyeL",
+    "MiraV2Mouth",
+    "MiraV2Blush",
+    "MiraV2SkinShade",
+    "MiraV2Brow",
+    "MiraV2HairCap",
+    "MiraV2HairHi",
+    "MiraV2Panel",
+    "MiraV2Accent"
+   ],
+   "textured_materials": [
+    "MiraV2Hair",
+    "MiraV2Skirt",
+    "MiraV2Bodice",
+    "MiraV2Eye",
+    "MiraV2EyeL",
+    "MiraV2Mouth",
+    "MiraV2Blush"
+   ],
+   "images": 7,
+   "textures": 13,
+   "emissive": [
+    "MiraV2Hair",
+    "MiraV2Glow",
+    "MiraV2Star",
+    "MiraV2Bodice",
+    "MiraV2Eye",
+    "MiraV2EyeL",
+    "MiraV2Mouth",
+    "MiraV2Blush",
+    "MiraV2HairCap",
+    "MiraV2HairHi"
+   ],
+   "tris": 46848,
+   "bbox_min": [
+    -0.4072,
+    0,
+    -0.2706
+   ],
+   "bbox_max": [
+    0.4072,
+    1.46,
+    0.2706
+   ],
+   "bbox_size": [
+    0.8145,
+    1.46,
+    0.5411
+   ],
+   "meshes": 1,
+   "primitives": 23
+  },
+  "path": "assets/heroes/mira.glb",
+  "size_bytes": 1581332,
+  "target_height": 1.46,
+  "head_z": 1.1501
+ },
+ "blaze": {
+  "glb": {
+   "magic": "glTF",
+   "version": 2,
+   "length": 1456692,
+   "actual": 1456692,
+   "materials": 23,
+   "material_names": [
+    "BlazeV2Hair",
+    "BlazeV2Skin",
+    "BlazeV2White",
+    "BlazeV2Black",
+    "BlazeV2Glow",
+    "BlazeV2Gold",
+    "BlazeV2Sole",
+    "BlazeV2Skirt",
+    "BlazeV2Dark",
+    "BlazeV2Star",
+    "BlazeV2Bodice",
+    "BlazeV2RedDeep",
+    "BlazeV2FlameHot",
+    "BlazeV2Eye",
+    "BlazeV2EyeL",
+    "BlazeV2Mouth",
+    "BlazeV2Blush",
+    "BlazeV2SkinShade",
+    "BlazeV2Brow",
+    "BlazeV2Chili",
+    "BlazeV2PanelDark",
+    "BlazeV2HairCap",
+    "BlazeV2HairHi"
+   ],
+   "textured_materials": [
+    "BlazeV2Hair",
+    "BlazeV2Skirt",
+    "BlazeV2Bodice",
+    "BlazeV2Eye",
+    "BlazeV2EyeL",
+    "BlazeV2Mouth",
+    "BlazeV2Blush"
+   ],
+   "images": 7,
+   "textures": 13,
+   "emissive": [
+    "BlazeV2Hair",
+    "BlazeV2Glow",
+    "BlazeV2Star",
+    "BlazeV2Bodice",
+    "BlazeV2FlameHot",
+    "BlazeV2Eye",
+    "BlazeV2EyeL",
+    "BlazeV2Mouth",
+    "BlazeV2Blush",
+    "BlazeV2HairCap",
+    "BlazeV2HairHi"
+   ],
+   "tris": 43258,
+   "bbox_min": [
+    -0.2225,
+    0,
+    -0.1677
+   ],
+   "bbox_max": [
+    0.2225,
+    1.5,
+    0.1677
+   ],
+   "bbox_size": [
+    0.445,
+    1.5,
+    0.3354
+   ],
+   "meshes": 1,
+   "primitives": 23
+  },
+  "path": "assets/heroes/blaze.glb",
+  "size_bytes": 1456692,
+  "target_height": 1.5,
+  "head_z": 1.0988
+ },
+ "luna": {
+  "glb": {
+   "magic": "glTF",
+   "version": 2,
+   "length": 1660876,
+   "actual": 1660876,
+   "materials": 22,
+   "material_names": [
+    "LunaV2Hair",
+    "LunaV2Skin",
+    "LunaV2NightViolet",
+    "LunaV2Glow",
+    "LunaV2GoldSoft",
+    "LunaV2Sole",
+    "LunaV2Lilac",
+    "LunaV2Skirt",
+    "LunaV2Dark",
+    "LunaV2Star",
+    "LunaV2Bodice",
+    "LunaV2Eye",
+    "LunaV2EyeL",
+    "LunaV2Mouth",
+    "LunaV2Blush",
+    "LunaV2SkinShade",
+    "LunaV2Brow",
+    "LunaV2HairCap",
+    "LunaV2HairHi",
+    "LunaV2Gold",
+    "LunaV2CapeNight",
+    "LunaV2Panel"
+   ],
+   "textured_materials": [
+    "LunaV2Hair",
+    "LunaV2Skirt",
+    "LunaV2Bodice",
+    "LunaV2Eye",
+    "LunaV2EyeL",
+    "LunaV2Mouth",
+    "LunaV2Blush"
+   ],
+   "images": 7,
+   "textures": 13,
+   "emissive": [
+    "LunaV2Hair",
+    "LunaV2Glow",
+    "LunaV2Star",
+    "LunaV2Bodice",
+    "LunaV2Eye",
+    "LunaV2EyeL",
+    "LunaV2Mouth",
+    "LunaV2Blush",
+    "LunaV2HairCap",
+    "LunaV2HairHi"
+   ],
+   "tris": 51436,
+   "bbox_min": [
+    -0.4513,
+    0,
+    -0.3078
+   ],
+   "bbox_max": [
+    0.4513,
+    1.5,
+    0.3078
+   ],
+   "bbox_size": [
+    0.9026,
+    1.5,
+    0.6156
+   ],
+   "meshes": 1,
+   "primitives": 22
+  },
+  "path": "assets/heroes/luna.glb",
+  "size_bytes": 1660876,
+  "target_height": 1.5,
+  "head_z": 1.2251
+ },
+ "volt": {
+  "glb": {
+   "magic": "glTF",
+   "version": 2,
+   "length": 1508752,
+   "actual": 1508752,
+   "materials": 22,
+   "material_names": [
+    "VoltV2Hair",
+    "VoltV2Skin",
+    "VoltV2White",
+    "VoltV2ElecBlue",
+    "VoltV2Glow",
+    "VoltV2Sole",
+    "VoltV2BlueGlow",
+    "VoltV2Skirt",
+    "VoltV2Dark",
+    "VoltV2BlueDeep",
+    "VoltV2Star",
+    "VoltV2Bodice",
+    "VoltV2Eye",
+    "VoltV2EyeL",
+    "VoltV2Mouth",
+    "VoltV2Blush",
+    "VoltV2SkinShade",
+    "VoltV2Brow",
+    "VoltV2HairCap",
+    "VoltV2HairHi",
+    "VoltV2Gold",
+    "VoltV2Lens"
+   ],
+   "textured_materials": [
+    "VoltV2Hair",
+    "VoltV2Skirt",
+    "VoltV2Bodice",
+    "VoltV2Eye",
+    "VoltV2EyeL",
+    "VoltV2Mouth",
+    "VoltV2Blush"
+   ],
+   "images": 7,
+   "textures": 13,
+   "emissive": [
+    "VoltV2Hair",
+    "VoltV2Glow",
+    "VoltV2BlueGlow",
+    "VoltV2Star",
+    "VoltV2Bodice",
+    "VoltV2Eye",
+    "VoltV2EyeL",
+    "VoltV2Mouth",
+    "VoltV2Blush",
+    "VoltV2HairCap",
+    "VoltV2HairHi",
+    "VoltV2Lens"
+   ],
+   "tris": 44292,
+   "bbox_min": [
+    -0.4044,
+    0,
+    -0.2038
+   ],
+   "bbox_max": [
+    0.4044,
+    1.48,
+    0.2038
+   ],
+   "bbox_size": [
+    0.8088,
+    1.48,
+    0.4077
+   ],
+   "meshes": 1,
+   "primitives": 22
+  },
+  "path": "assets/heroes/volt.glb",
+  "size_bytes": 1508752,
+  "target_height": 1.48,
+  "head_z": 1.1641
+ },
+ "echo": {
+  "glb": {
+   "magic": "glTF",
+   "version": 2,
+   "length": 1581740,
+   "actual": 1581740,
+   "materials": 23,
+   "material_names": [
+    "EchoV2Hair",
+    "EchoV2Skin",
+    "EchoV2White",
+    "EchoV2Panel",
+    "EchoV2Glow",
+    "EchoV2Star",
+    "EchoV2TealDeep",
+    "EchoV2MintWhite",
+    "EchoV2Sole",
+    "EchoV2Skirt",
+    "EchoV2Dark",
+    "EchoV2Bodice",
+    "EchoV2Eye",
+    "EchoV2EyeL",
+    "EchoV2Mouth",
+    "EchoV2Blush",
+    "EchoV2SkinShade",
+    "EchoV2Brow",
+    "EchoV2NoteGlow",
+    "EchoV2HairCap",
+    "EchoV2HairHi",
+    "EchoV2Gold",
+    "EchoV2MicBody"
+   ],
+   "textured_materials": [
+    "EchoV2Hair",
+    "EchoV2Skirt",
+    "EchoV2Bodice",
+    "EchoV2Eye",
+    "EchoV2EyeL",
+    "EchoV2Mouth",
+    "EchoV2Blush"
+   ],
+   "images": 7,
+   "textures": 13,
+   "emissive": [
+    "EchoV2Hair",
+    "EchoV2Glow",
+    "EchoV2Star",
+    "EchoV2Bodice",
+    "EchoV2Eye",
+    "EchoV2EyeL",
+    "EchoV2Mouth",
+    "EchoV2Blush",
+    "EchoV2NoteGlow",
+    "EchoV2HairCap",
+    "EchoV2HairHi"
+   ],
+   "tris": 46972,
+   "bbox_min": [
+    -0.3404,
+    0,
+    -0.1748
+   ],
+   "bbox_max": [
+    0.3404,
+    1.46,
+    0.1748
+   ],
+   "bbox_size": [
+    0.6808,
+    1.46,
+    0.3496
+   ],
+   "meshes": 1,
+   "primitives": 23
+  },
+  "path": "assets/heroes/echo.glb",
+  "size_bytes": 1581740,
+  "target_height": 1.46,
+  "head_z": 1.1333
+ }
+}

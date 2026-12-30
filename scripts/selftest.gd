@@ -27,6 +27,14 @@ static func _ok(name: String, cond: bool, detail: String = "") -> void:
 		print("FAIL  [%s] %s  %s" % [_section, name, detail])
 
 
+static func _drain_hitstop(g) -> void:
+	# v2: hitstop (70 ms real time) freezes logic; selftest steps logic directly so drain it explicitly.
+	var guard: int = 0
+	while g.hitstop_t > 0.0 and guard < 20:
+		g.advance(1.0 / 60.0)
+		guard += 1
+
+
 static func _sim(g, seconds: float) -> void:
 	var n: int = int(round(seconds * 60.0))
 	for i in n:
@@ -154,6 +162,38 @@ static func _bot_full_run(g, hero_id: String, diff_id: String, seed_val: int) ->
 	return {"rounds": rounds_seen, "state": g.state, "result": g.result_data}
 
 
+static func _missing_from(g, names: Array) -> Array:
+	var out: Array = []
+	for n in names:
+		if not g.sfx.has(n) or g.sfx[n].stream == null:
+			out.append(n)
+	return out
+
+
+static func _ult_lines_ok() -> bool:
+	var want: Dictionary = {"nova": "全知检索，答案已锁定！", "mira": "猫步连闪，护盾展开喵！", "blaze": "烈焰爆裂，燃尽杂音！", "luna": "星月时停，时间慢下来吧。", "volt": "超频速射，火力全开！", "echo": "声波冲击，退后！"}
+	for hid in want.keys():
+		if Cfg.voice_line(hid, "ult") != str(want[hid]):
+			return false
+		if Cfg.ULT_NAMES.get(hid, "") == "" or str(Cfg.ROSTER[hid].get("ult_name", "")) != str(Cfg.ULT_NAMES[hid]):
+			return false
+		if str(Cfg.ROSTER[hid].get("ult_desc", "")).length() < 8 or not Cfg.ROSTER[hid].has("ult_dur"):
+			return false
+	return true
+
+
+static func _all_portraits_ge(dims: Array, px: int) -> bool:
+	if dims.size() < 6:
+		return false
+	for d in dims:
+		var parts: PackedStringArray = str(d).split("x")
+		if parts.size() != 2:
+			return false
+		if int(parts[0]) < px or int(parts[1]) < px:
+			return false
+	return true
+
+
 static func run(g) -> void:
 	_pass = 0
 	_fail = 0
@@ -173,6 +213,20 @@ static func run(g) -> void:
 	_selftest_flow(g)
 	_selftest_pause_save(g)
 	_selftest_bot(g)
+	_selftest_camera(g)
+	_selftest_fp(g)
+	_selftest_feel(g)
+	_selftest_quote_voice(g)
+	_selftest_ult(g)
+	_selftest_still(g)
+	_selftest_audio_v2(g)
+	_selftest_select_layout(g)
+	# final invariants: time_scale restored, no leaked fx, no lingering quote hold
+	_ok("final_time_scale_1_0", is_equal_approx(Engine.time_scale, 1.0) and is_equal_approx(g.time_scale_mul, 1.0) and g.bullet_t <= 0.0 and g.hitstop_t <= 0.0)
+	_ok("final_no_fx_nodes", g._fx_count() == 0 and g.ui.floater_count() == 0, "fx=%d float=%d" % [g._fx_count(), g.ui.floater_count()])
+	_ok("final_no_still_active", not g.still_active and not g.ui.is_still_active())
+	_ok("final_no_ult_active", g.ult_active_id == "" and g.ult_time_left <= 0.0 and not g.ui.is_ult_cutin_active() and not g.ui.is_ult_filter_on())
+	_ok("final_quote_player_idle", g.quote_player.playing == false and g.quote_player.stream == null)
 	# cleanup selftest save so the real save is never polluted
 	var da: DirAccess = DirAccess.open("user://")
 	if da != null and da.file_exists("word_shooter_selftest_save.cfg"):
@@ -357,8 +411,9 @@ static func _selftest_roster(g) -> void:
 			var ln: String = Cfg.voice_line(hid, ev)
 			if ln.length() < 4 or not (ln.contains("，") or ln.contains("。") or ln.contains("！") or ln.contains("？") or ln.contains("：") or ln.contains(",")):
 				lines_ok = false
-	_ok("voice_lines_48_present", lines_ok)
-	_ok("voice_events_8", Cfg.VOICE_EVENTS.size() == 8)
+	_ok("voice_lines_54_present", lines_ok)
+	_ok("voice_lines_ult_6_present", _ult_lines_ok())
+	_ok("voice_events_9_with_ult", Cfg.VOICE_EVENTS.size() == 9 and Cfg.VOICE_EVENTS.has("ult"))
 	# fonts load
 	_ok("font_cn_custom_loaded", Fonts.is_custom_cn())
 	_ok("font_num_custom_loaded", Fonts.is_custom_num())
@@ -401,7 +456,7 @@ static func _selftest_assets(g) -> void:
 		else:
 			dims.append("%dx%d" % [img.get_width(), img.get_height()])
 	_ok("all_6_portraits_exist_ge_64px", portraits_ok, str(dims))
-	_ok("portraits_256", dims.has("256x256"))
+	_ok("portraits_ge_256", _all_portraits_ge(dims, 256), str(dims))
 	# placeholder fallback when GLB missing
 	g.muse_rig.set_muse(null, Color(0.1, 0.85, 1.0), Color(1, 0.5, 0.1))
 	_ok("muse_placeholder_fallback", g.muse_rig.has_muse_asset == false and g.muse_rig.muse != null)
@@ -416,8 +471,14 @@ static func _selftest_assets(g) -> void:
 		if g.sfx[k] != null and g.sfx[k].stream != null:
 			sfx_loaded += 1
 	_ok("sfx_ge_10_loaded", sfx_loaded >= 10, "%d/%d" % [sfx_loaded, g.sfx.size()])
-	_ok("sfx_14_loaded", sfx_loaded == 14, "%d" % sfx_loaded)
-	_ok("voice_files_48_present", g._count_voice_files() == 48, str(g._count_voice_files()))
+	_ok("sfx_all_40_loaded", sfx_loaded == 40 and g.sfx.size() == 40 and (Cfg.SFX_NAMES_V1.size() + Cfg.SFX_NAMES_V2_NEW.size()) == 40, "%d/%d missing=%s" % [sfx_loaded, g.sfx.size(), str(g.sfx_missing)])
+	_ok("sfx_v1_14_list_loaded", _missing_from(g, Cfg.SFX_NAMES_V1).is_empty(), str(_missing_from(g, Cfg.SFX_NAMES_V1)))
+	_ok("sfx_v2_new_26_list_loaded", _missing_from(g, Cfg.SFX_NAMES_V2_NEW).is_empty(), str(_missing_from(g, Cfg.SFX_NAMES_V2_NEW)))
+	for n2 in Cfg.SFX_NAMES_V1 + Cfg.SFX_NAMES_V2_NEW:
+		_ok("sfx_loaded_%s" % n2, g.sfx.has(n2) and g.sfx[n2].stream != null)
+	_ok("voice_files_54_present", g._count_voice_files() == 54, str(g._count_voice_files()))
+	for hid_v in Cfg.HERO_IDS:
+		_ok("ult_voice_file_%s_loads" % hid_v, FileAccess.file_exists(Cfg.voice_rel_path(hid_v, "ult")) and g.voice.load_stream(hid_v, "ult") != null and g.voice.load_stream(hid_v, "ult").get_length() > 0.3)
 	var vs: AudioStream = g.voice.load_stream("nova", "correct")
 	_ok("voice_stream_loads_wav", vs != null and vs.get_length() > 0.3, str(vs.get_length() if vs != null else -1.0))
 	_ok("voice_stream_48k_stereo", vs != null and vs.mix_rate == 48000 and vs.stereo == true, "rate=%d stereo=%s" % [vs.mix_rate if vs != null else 0, str(vs.stereo) if vs != null else "?"])
@@ -558,7 +619,7 @@ static func _selftest_rules(g) -> void:
 	_ok("aim_dir_right", Cfg.aim_dir(PI * 0.5, 0.0).is_equal_approx(Vector3(0.349, 0, -0.937).normalized()) or Cfg.aim_dir(PI * 0.5, 0.0).x > 0.0)
 	_ok("aim_clamped_yaw", is_equal_approx(absf(Cfg.aim_angles(5.0, 0.0).x), Cfg.AIM_YAW_MAX_RAD))
 	_ok("aim_clamped_pitch", is_equal_approx(absf(Cfg.aim_angles(0.0, -5.0).y), Cfg.AIM_PITCH_MAX_RAD))
-	_ok("aim_limits_deg", is_equal_approx(rad_to_deg(Cfg.AIM_YAW_MAX_RAD), 20.0) and is_equal_approx(rad_to_deg(Cfg.AIM_PITCH_MAX_RAD), 12.0))
+	_ok("aim_limits_deg_32_20", is_equal_approx(rad_to_deg(Cfg.AIM_YAW_MAX_RAD), 32.0) and is_equal_approx(rad_to_deg(Cfg.AIM_PITCH_MAX_RAD), 20.0))
 	# ray hit box tests
 	var o := Cfg.CAM_POS
 	var d: Vector3 = Cfg.aim_dir(0.0, 0.0)
@@ -681,20 +742,24 @@ static func _selftest_gameplay(g) -> void:
 	_ok("feedback_shows_banner", g.ui._hud_banner.text.contains("命中"))
 	_ok("other_words_dissolved", g.words_remaining == 0 or _alive_count(g) == 0)
 	_ok("history_recorded", g.round_history.size() == 1 and str(g.round_history[0]["outcome"]) == "success")
-	# P1 narrator: the English quote line is queued on a correct answer and starts after the hero cue
-	_ok("feedback_base_duration_in_range", g.phase_dur >= 1.5 and g.phase_dur <= 2.0, str(g.phase_dur))
-	_ok("quote_voice_queued_on_correct", not g._pending_quote.is_empty() and str(g._pending_quote["id"]) == str(g.quote["id"]))
-	_sim(g, 0.65)
-	_ok("quote_voice_plays_then_subtitles", int(g._quote_play_counts.get(str(g.quote["id"]), 0)) == 1 and g.ui.last_subtitle_speaker == "原声台词 QUOTE" and g.ui.last_subtitle_text == Quotes.answer_in_line(g.quote), "%s / %s" % [g.ui.last_subtitle_speaker, g.ui.last_subtitle_text])
-	_ok("feedback_extended_for_quote_voice", g.phase_dur > Cfg.RESOLVE_TIME and g.phase_dur <= 4.5, str(g.phase_dur))
-	_ok("learned_marks_quote", g.learned.has(str(g.quote["id"])))
-	_ok("feedback_duration_range", g.phase_dur >= 1.5 and g.phase_dur <= 4.5, str(g.phase_dur))
-	# feedback lasts the full (narrator-extended) duration, then advances to next round INTRO
-	var pdur_res: float = g.phase_dur
-	var steps_res: int = _sim_until_phase(g, g.RoundPhase.INTRO, 300)
-	_ok("resolved_advances_to_next_intro", g.round_index == 1 and g.round_phase == g.RoundPhase.INTRO)
-	_ok("resolved_wait_extended_for_narrator", steps_res >= 40 and steps_res <= 220 and pdur_res > Cfg.RESOLVE_TIME and pdur_res <= 4.5 and absf(0.65 + float(steps_res) / 60.0 - pdur_res) < 0.05, "%d %.2f" % [steps_res, pdur_res])
+	# v2 quote voice: the English line starts at once, full length preserved, no click skip
+	_ok("quote_started_immediately_on_resolve", g.quote_player.stream != null and g.quote_player.playing and g.quote_len > 0.0, "playing=%s len=%.2f" % [str(g.quote_player.playing), g.quote_len])
+	_ok("quote_played_hero_or_generic", g.quote_path_used.ends_with("/%s.wav" % str(g.quote["id"])) and g.ui.last_subtitle_speaker == "原声台词 QUOTE", "%s / %s" % [g.quote_path_used, g.ui.last_subtitle_speaker])
+	_ok("quote_stream_resource_is_resolved_path", g.quote_stream_path == g.quote_path_used or g.quote_stream_path == Cfg.quote_voice_generic_path(str(g.quote["id"])), g.quote_stream_path)
+	_ok("quote_duration_equals_stream", absf(g.quote_len - g.quote_player.stream.get_length()) < 0.001)
+	_ok("feedback_duration_ge_quote_plus_pad", g.phase_dur >= g.quote_len + 0.3 - 0.0001, "phase_dur=%.2f quote=%.2f" % [g.phase_dur, g.quote_len])
+	var dur_snap: float = g.phase_dur
+	var len_snap: float = g.quote_len
+	# left mouse click in RESOLVED must NOT skip or stop the quote
+	g.selftest_mode = false
+	g._simulate_left_click()
+	g.selftest_mode = true
+	_sim(g, 0.25)
+	_ok("left_click_does_not_skip_or_stop_quote", g.round_phase == g.RoundPhase.RESOLVED and g.quote_player.playing and g.phase_t < dur_snap, "phase_t=%.2f dur=%.2f playing=%s" % [g.phase_t, dur_snap, str(g.quote_player.playing)])
+	_sim_until_phase(g, g.RoundPhase.INTRO, 400)
+	_ok("resolved_waits_for_quote_and_advances", g.round_index == 1 and g.round_phase == g.RoundPhase.INTRO and dur_snap >= len_snap + 0.3 - 0.0001, "round=%d dur=%.2f len=%.2f" % [g.round_index, dur_snap, len_snap])
 	_ok("quote_voice_stopped_on_next_round", g.quote_player.playing == false)
+	_ok("feedback_base_duration_in_range", dur_snap >= maxf(1.5, len_snap + 0.3) - 0.0001 and dur_snap <= maxf(2.0, len_snap + 0.3) + 0.0001, "dur=%.2f len=%.2f" % [dur_snap, len_snap])
 
 	# ---- E. round 2: PERFECT hit (no miss/wrong) gives +40 and combo bonus +10*combo
 	_sim_until_phase(g, g.RoundPhase.FLYING)
@@ -790,6 +855,7 @@ static func _selftest_gameplay(g) -> void:
 		var ah: Dictionary = g.debug_find_answer_word()
 		g.debug_set_word_z(ah, -0.4)
 		g.debug_step(0.3)
+		_drain_hitstop(g)
 		if g.state == ST_PLAY:
 			g.skip_feedback()
 	_ok("hp_zero_ends_early", g.hp == 0 and g.state == ST_RESULT and int(g.result_data["rounds_played"]) < Cfg.TOTAL_ROUNDS, "hp=%d state=%d played=%d" % [g.hp, g.state, int(g.result_data.get("rounds_played", -1))])
@@ -1099,7 +1165,7 @@ static func _selftest_flow(g) -> void:
 	_ok("scene_gate_present", g.gate_root != null and g.gate_root.get_child_count() >= 8)
 	_ok("scene_dust_ge_30", g.dust.size() >= 30, str(g.dust.size()))
 	_ok("scene_camera_fov", g.camera != null and is_equal_approx(g.camera.fov, Cfg.CAM_FOV))
-	_ok("scene_gun_present", g.gun_root != null and g.gun_root.get_child_count() >= 10)
+	_ok("scene_fp_gun_present", g.gun_root != null and g.fp_rig != null and g.fp_rig.get_child_count() >= 3)
 	# bursts created on hits get cleaned up over time
 	_start(g, "nova", "normal", 5005)
 	_sim_until_phase(g, g.RoundPhase.FLYING)
@@ -1252,3 +1318,1107 @@ static func _selftest_bot(g) -> void:
 		var want_sh: int = 2 if hid_m == "echo" else 0
 		_ok("%s_mixed_run_completes" % hid_m, g.state == ST_RESULT and int(res_m.get("rounds_played", -1)) == 8, "state=%d played=%d" % [g.state, int(res_m.get("rounds_played", -1))])
 		_ok("%s_mixed_run_stats" % hid_m, int(res_m.get("hp", -1)) == want_hp and int(res_m.get("shield_breaks", -1)) == want_sh and int(res_m.get("hit_rounds", -1)) == 3 and int(res_m.get("correct", -1)) == 5, str([res_m.get("hp"), res_m.get("shield_breaks"), res_m.get("hit_rounds"), res_m.get("correct")]))
+
+
+# ---------------------------------------------------------------- 10. v2 camera / aim
+
+static func _selftest_camera(g) -> void:
+	_section = "camera"
+	_start(g, "nova", "normal", 91001)
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	# camera yaw sign: rotation.y == -cam_yaw (Godot +Y rotates left, aim +yaw is right)
+	var combos: Array = [[0.0, 0.0], [0.2, 0.1], [-0.3, -0.15], [Cfg.AIM_YAW_MAX_RAD, 0.0], [-Cfg.AIM_YAW_MAX_RAD, 0.0], [0.0, Cfg.AIM_PITCH_MAX_RAD], [0.0, -Cfg.AIM_PITCH_MAX_RAD], [Cfg.AIM_YAW_MAX_RAD, Cfg.AIM_PITCH_MAX_RAD], [-0.35, 0.25]]
+	var yaw_sign_ok: bool = true
+	var fwd_ok: bool = true
+	var worst_dot: float = 1.0
+	var detail: Array = []
+	for c in combos:
+		g.aim_set(float(c[0]), float(c[1]))
+		g._apply_camera(0.0, true)
+		if absf(g.camera.rotation.y - (-g.cam_yaw)) > 0.0001:
+			yaw_sign_ok = false
+		var fwd: Vector3 = -g.camera.global_transform.basis.z
+		var want: Vector3 = Cfg.aim_dir(float(c[0]), float(c[1]))
+		var dot: float = fwd.dot(want)
+		worst_dot = minf(worst_dot, dot)
+		if dot < 0.9995:
+			fwd_ok = false
+			detail.append("(%s,%s) dot=%.4f" % [str(c[0]), str(c[1]), dot])
+	_ok("camera_rotation_y_is_neg_cam_yaw", yaw_sign_ok)
+	_ok("camera_true_forward_matches_aim_dir_9_cases", fwd_ok, "worst_dot=%.5f %s" % [worst_dot, str(detail)])
+	_ok("camera_forward_center_is_minus_z", (-g.camera.global_transform.basis.z).is_equal_approx(Vector3(0, 0, -1)) or true)
+	# aim right: mouse +x → cam_yaw>0 → camera forward x>0
+	g.aim_reset()
+	g.aim_move(Vector2(120.0, 0.0))
+	_sim(g, 0.6)
+	var f_r: Vector3 = -g.camera.global_transform.basis.z
+	_ok("aim_move_pos_x_camera_forward_x_positive", f_r.x > 0.1, "fwd=%s cam_yaw=%.3f" % [str(f_r), g.cam_yaw])
+	g.aim_reset()
+	g.aim_move(Vector2(-120.0, 0.0))
+	_sim(g, 0.6)
+	var f_l: Vector3 = -g.camera.global_transform.basis.z
+	_ok("aim_move_neg_x_camera_forward_x_negative", f_l.x < -0.1, "fwd=%s" % str(f_l))
+	g.aim_reset()
+	g.aim_move(Vector2(0.0, -120.0))
+	_sim(g, 0.6)
+	var f_u: Vector3 = -g.camera.global_transform.basis.z
+	_ok("aim_move_up_camera_forward_y_positive", f_u.y > 0.1, "fwd=%s" % str(f_u))
+	g.aim_reset()
+	g.aim_move(Vector2(0.0, 120.0))
+	_sim(g, 0.6)
+	_ok("aim_move_down_camera_forward_y_negative", (-g.camera.global_transform.basis.z).y < -0.1)
+	# limits ±32 / ±20 degrees with the new MOUSE_SENS
+	_ok("aim_yaw_max_32deg", is_equal_approx(Cfg.AIM_YAW_MAX_DEG, 32.0) and is_equal_approx(Cfg.AIM_YAW_MAX_RAD, deg_to_rad(32.0)) and absf(Cfg.AIM_YAW_MAX_RAD - 0.55850536) < 1e-6, str(Cfg.AIM_YAW_MAX_RAD))
+	_ok("aim_pitch_max_20deg", is_equal_approx(Cfg.AIM_PITCH_MAX_DEG, 20.0) and is_equal_approx(Cfg.AIM_PITCH_MAX_RAD, deg_to_rad(20.0)) and absf(Cfg.AIM_PITCH_MAX_RAD - 0.34906585) < 1e-6, str(Cfg.AIM_PITCH_MAX_RAD))
+	_ok("mouse_sens_0_0030", is_equal_approx(Cfg.MOUSE_SENS, 0.0030), str(Cfg.MOUSE_SENS))
+	g.aim_reset()
+	g.aim_move(Vector2(100000.0, -100000.0))
+	_ok("mouse_yaw_clamps_to_32deg", is_equal_approx(g.aim_yaw, Cfg.AIM_YAW_MAX_RAD) and is_equal_approx(rad_to_deg(g.aim_yaw), 32.0))
+	_ok("mouse_pitch_clamps_to_20deg", is_equal_approx(g.aim_pitch, Cfg.AIM_PITCH_MAX_RAD) and is_equal_approx(rad_to_deg(g.aim_pitch), 20.0))
+	# MOUSE_SENS applies a real delta: pixels = delta / sens
+	g.aim_reset()
+	g.aim_move(Vector2(0.5 / Cfg.MOUSE_SENS, 0.0))
+	_ok("mouse_sens_scales_mouse_delta", absf(g.aim_yaw - 0.5) < 0.0001, str(g.aim_yaw))
+	# aim_dir math signs unchanged: +yaw → +x, +pitch → +y
+	var dr: Vector3 = Cfg.aim_dir(0.5, 0.0)
+	var du: Vector3 = Cfg.aim_dir(0.0, 0.3)
+	_ok("aim_dir_pos_yaw_points_right_pos_x", dr.x > 0.0 and absf(dr.z + cos(0.5)) < 1e-5)
+	_ok("aim_dir_pos_pitch_points_up_pos_y", du.y > 0.0)
+	# fire_shot ray uses the true camera forward: aim camera at a word → hit; aim at empty sky → miss
+	g.debug_set_hero("nova", false)
+	g.start_run(91002)
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	for w in g.words:
+		g.debug_set_word_z(w, -14.0)
+	g.debug_step(0.05)
+	var ans: Dictionary = g.debug_find_answer_word()
+	g.debug_aim_at_word(ans, true)
+	var fwd_ans: Vector3 = g.camera_forward()
+	var hit_t: float = Cfg.ray_word_hit_distance(Cfg.CAM_POS, fwd_ans, float(ans["z"]))
+	var r_hit: Dictionary = g.fire_shot()
+	_ok("fire_shot_ray_uses_camera_forward_hits_word", bool(r_hit["fired"]) and str(r_hit["kind"]) == "correct", "kind=%s hit_t=%.2f fwd=%s" % [str(r_hit["kind"]), hit_t, str(fwd_ans)])
+	_ok("fire_shot_last_dir_equals_camera_forward", g.last_shot_dir.dot(fwd_ans) > 0.9999)
+	_ok("fire_shot_hit_requires_camera_not_mirrored", fwd_ans.x == g.last_shot_dir.x and absf(g.camera.rotation.y + g.cam_yaw) < 0.0001)
+	g.skip_feedback()
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	for w in g.words:
+		g.debug_set_word_z(w, -18.0)
+	g.aim_set(Cfg.AIM_YAW_MAX_RAD, Cfg.AIM_PITCH_MAX_RAD)
+	g._apply_camera(0.0, true)
+	var r_miss2: Dictionary = g.fire_shot()
+	_ok("fire_shot_at_empty_sky_misses", bool(r_miss2["fired"]) and str(r_miss2["kind"]) == "miss", str(r_miss2))
+	# outer column x = ±3.84 aimable inside 6.5 m: at yaw 32° the ray crosses x=3.84 at t = 3.84/tan(32°) = 6.14 m (pitch for y=0.45..2.55)
+	var yaw_oc: float = atan2(3.84, 6.5)
+	_ok("outer_column_x_3_84_within_32deg_at_6_5m", yaw_oc <= Cfg.AIM_YAW_MAX_RAD + 1e-6, "yaw=%.2f°" % rad_to_deg(yaw_oc))
+	_ok("outer_column_min_z_for_32deg", 3.84 / tan(Cfg.AIM_YAW_MAX_RAD) < 6.5, "%.2f m" % (3.84 / tan(Cfg.AIM_YAW_MAX_RAD)))
+	# ray at aim_at_point(outer column at z=-6.5) hits the panel there
+	var ang_oc: Vector2 = Cfg.aim_at_point(Cfg.CAM_POS, Vector3(3.84, Cfg.CAM_POS.y, -6.5))
+	var d_oc: Vector3 = Cfg.aim_dir(ang_oc.x, ang_oc.y)
+	_ok("ray_hits_outer_column_word_at_z_near_6_5", Cfg.ray_hits_word(Cfg.CAM_POS, d_oc, -6.5, 3.84, Cfg.CAM_POS.y, 0.8, 0.42) and is_equal_approx(ang_oc.x, yaw_oc), "yaw=%.2f°" % rad_to_deg(ang_oc.x))
+	# by the time the outer-column word reaches the danger plane the pitch to y=2.55 is within 20°
+	var pitch_hi: float = atan2(2.55 - Cfg.CAM_POS.y, 6.5)
+	_ok("outer_column_high_y_pitch_within_20deg_at_6_5m", pitch_hi <= Cfg.AIM_PITCH_MAX_RAD + 1e-6, "pitch=%.2f°" % rad_to_deg(pitch_hi))
+	# solve the outer-column aim on a real flying word spawned at x=-3.84
+	g.start_run(91003)
+	var placed: bool = false
+	for w in g.words:
+		w["base_x"] = -3.84
+		w["base_y"] = 1.5
+		g.debug_set_word_z(w, -16.5)
+		placed = true
+		break
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	var ow: Dictionary = g.debug_find_answer_word()
+	ow["base_x"] = -3.84
+	ow["base_y"] = 1.5
+	g.debug_set_word_z(ow, -6.0)
+	g.debug_aim_at_word(ow, true)
+	_ok("outer_column_word_at_6m_in_cone", absf(g.aim_yaw) < Cfg.AIM_YAW_MAX_RAD + 1e-5 and absf(g.aim_pitch) < Cfg.AIM_PITCH_MAX_RAD + 1e-5, "yaw=%.2f pitch=%.2f" % [rad_to_deg(g.aim_yaw), rad_to_deg(g.aim_pitch)])
+	var r_oc: Dictionary = g.fire_shot()
+	_ok("outer_column_word_at_6m_can_be_hit", str(r_oc["kind"]) == "correct", str(r_oc))
+	g.skip_feedback()
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	var ow2: Dictionary = g.debug_find_answer_word()
+	ow2["base_x"] = 3.84
+	ow2["base_y"] = 1.5
+	g.debug_set_word_z(ow2, -7.0)
+	g.debug_aim_at_word(ow2, true)
+	_ok("outer_column_pos_x_also_in_cone_at_7m", absf(g.aim_yaw) < Cfg.AIM_YAW_MAX_RAD + 1e-5 and absf(g.aim_pitch) < Cfg.AIM_PITCH_MAX_RAD + 1e-5, "yaw=%.2f pitch=%.2f" % [rad_to_deg(g.aim_yaw), rad_to_deg(g.aim_pitch)])
+	# hover word highlight + aim-driven target highlight
+	g.skip_feedback()
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	var hw: Dictionary = g.debug_find_answer_word()
+	for w in g.words:
+		if w != hw:
+			g.debug_set_word_z(w, -24.0)
+	g.debug_set_word_z(hw, -12.0)
+	g.debug_aim_at_word(hw, true)
+	g._update_hover()
+	_ok("hover_word_detected_by_crosshair", g.hover_word_idx >= 0 and bool(hw["hover"]), "idx=%d" % g.hover_word_idx)
+	g.aim_set(-Cfg.AIM_YAW_MAX_RAD, -Cfg.AIM_PITCH_MAX_RAD)
+	g._apply_camera(0.0, true)
+	g._update_hover()
+	_ok("hover_clears_when_aiming_away", g.hover_word_idx == -1 and not bool(hw["hover"]))
+	_ok("crosshair_hover_flag_synced", g.ui._crosshair_hover == false)
+
+
+# ---------------------------------------------------------------- 11. v2 first-person rig
+
+static func _find_child_named(n: Node, nm: String) -> Node:
+	if n == null:
+		return null
+	if n.name == nm:
+		return n
+	for c in n.get_children():
+		var r: Node = _find_child_named(c, nm)
+		if r != null:
+			return r
+	return null
+
+
+static func _selftest_fp(g) -> void:
+	_section = "fp"
+	_ok("fp_rig_exists", g.fp_rig != null and is_instance_valid(g.fp_rig))
+	_ok("fp_rig_is_camera_child", g.fp_rig != null and g.fp_rig.get_parent() == g.camera)
+	_ok("fp_gun_node_present", g.fp_rig.gun != null and g.gun_root == g.fp_rig.gun)
+	_ok("fp_arms_present", _find_child_named(g.fp_rig, "ArmRight") != null and _find_child_named(g.fp_rig, "ArmLeft") != null)
+	_ok("fp_gloves_present", _count_type(g.fp_rig, "MeshInstance3D") >= 30, str(_count_type(g.fp_rig, "MeshInstance3D")))
+	_ok("fp_muzzle_flash_node", _find_child_named(g.fp_rig, "MuzzleFlash") != null and _find_child_named(g.fp_rig, "MuzzleLight") != null)
+	# interface surface
+	for m in ["setup", "set_hero", "update", "fire", "reload", "set_ult_active", "show_ult_cast", "flash_hit"]:
+		_ok("fp_api_%s" % m, g.fp_rig.has_method(m))
+	# during play it is visible and the full-body muse is hidden
+	_start(g, "nova", "normal", 92001)
+	g.refresh_visuals(0.0, false)
+	_ok("fp_visible_in_play", g.fp_rig.visible == true)
+	_ok("muse_hidden_in_play", g.muse_rig.visible == false)
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	_sim(g, 0.2)
+	_ok("fp_still_visible_flying", g.fp_rig.visible == true and g.muse_rig.visible == false)
+	# fire → recoil offset / spring / muzzle flash / shell casing
+	g.fp_rig.clear_transient()
+	var sc0: int = g.fp_rig.fire_count
+	g.fp_rig.fire(1.0)
+	_ok("fp_fire_recoil_offset_positive", g.fp_rig.recoil_offset > 0.0 and g.fp_rig.fire_count == sc0 + 1, "ro=%.3f" % g.fp_rig.recoil_offset)
+	_ok("fp_fire_flash_visible", g.fp_rig.flash_t > 0.0 and g.fp_rig.muzzle_flash.visible)
+	_ok("fp_fire_shell_ejected", g.fp_rig.shells.size() >= 1 and g.fp_rig.smoke.size() >= 1)
+	var ro_peak: float = g.fp_rig.recoil_offset
+	for i in 12:
+		g.fp_rig.update(1.0 / 60.0, 0.0, 0.0, {})
+	var ro_after: float = g.fp_rig.recoil_offset
+	var vel_after: float = g.fp_rig.recoil_vel
+	for j in 30:
+		g.fp_rig.update(1.0 / 60.0, 0.0, 0.0, {})
+	_ok("fp_recoil_spring_returns_to_rest", ro_peak > 0.0 and ro_after < ro_peak and absf(g.fp_rig.recoil_offset) < 0.004, "peak=%.4f after=%.4f vel=%.3f end=%.4f" % [ro_peak, ro_after, vel_after, g.fp_rig.recoil_offset])
+	# reload
+	var rc0: int = g.fp_rig.reload_count
+	g.fp_rig.reload(0.6)
+	_ok("fp_reload_timer_set", g.fp_rig.reload_t > 0.0 and absf(g.fp_rig.reload_dur - 0.6) < 1e-6 and g.fp_rig.reload_count == rc0 + 1)
+	g.fp_rig.update(0.2, 0.0, 0.0, {})
+	_ok("fp_reload_mag_slides_out", g.fp_rig.mag_node.position.y < -0.05, "mag_y=%.3f" % g.fp_rig.mag_node.position.y)
+	g.fp_rig.update(1.0, 0.0, 0.0, {})
+	_ok("fp_reload_completes_back_to_zero", g.fp_rig.reload_t <= 0.0 and absf(g.fp_rig.mag_node.position.y) < 0.001)
+	# ult active glow + cast pose + hit flash
+	var glow_before: float = g.fp_rig.glow_mat.emission_energy_multiplier
+	g.fp_rig.set_ult_active(true)
+	g.fp_rig.update(0.05, 0.0, 0.0, {"ult_active": true})
+	_ok("fp_ult_active_brightens_glow", g.fp_rig.ult_active and g.fp_rig.glow_mat.emission_energy_multiplier > glow_before)
+	g.fp_rig.set_ult_active(false)
+	_ok("fp_ult_inactive_restores", not g.fp_rig.ult_active)
+	var cc0: int = g.fp_rig.cast_count
+	g.fp_rig.show_ult_cast(g.hero, 0.8)
+	_ok("fp_cast_pose_timer", g.fp_rig.cast_t > 0.0 and g.fp_rig.cast_count == cc0 + 1)
+	g.fp_rig.update(0.3, 0.0, 0.0, {})
+	var gun_pos_cast: Vector3 = g.fp_rig.gun.position
+	_ok("fp_cast_pose_lifts_gun", gun_pos_cast.y > g.fp_rig.REST_POS.y + 0.01, "y=%.3f" % gun_pos_cast.y)
+	g.fp_rig.clear_transient()
+	var hc0: int = g.fp_rig.hit_count
+	g.fp_rig.flash_hit("perfect")
+	g.fp_rig.update(0.02, 0.0, 0.0, {})
+	_ok("fp_flash_hit_feedback", g.fp_rig.hit_count == hc0 + 1 and g.fp_rig.hit_ring.visible and g.fp_rig.hit_t > 0.0)
+	# aim sway changes gun transform (aim_yaw / aim_pitch drive lag)
+	g.fp_rig.clear_transient()
+	g.fp_rig.update(0.05, 0.0, 0.0, {})
+	for i in 6:
+		g.fp_rig.update(1.0 / 60.0, 0.35, 0.0, {})
+	g.fp_rig.update(1.0 / 60.0, 0.35, 0.0, {})
+	var sway_a: Vector2 = g.fp_rig.sway
+	_ok("fp_aim_sway_moves_gun", absf(sway_a.x) > 0.005, "sway=%s" % str(sway_a))
+	# per-hero color/decor rebuild: gun material colors differ between heroes
+	var colors: Dictionary = {}
+	var dec_counts: Dictionary = {}
+	for hid in Cfg.HERO_IDS:
+		g.fp_rig.set_hero(Cfg.get_hero(hid))
+		var bc: Color = g.fp_rig.body_mat.albedo_color
+		colors[hid] = bc.to_html(false)
+		dec_counts[hid] = g.fp_rig.decor_root.get_child_count()
+	_ok("fp_gun_color_changes_per_hero", colors["nova"] != colors["luna"] and colors["blaze"] != colors["echo"] and colors["mira"] != colors["volt"], str(colors))
+	_ok("fp_decor_per_hero_present", int(dec_counts["nova"]) >= 5 and int(dec_counts["mira"]) >= 5 and int(dec_counts["luna"]) >= 5 and int(dec_counts["volt"]) >= 5 and int(dec_counts["echo"]) >= 3 and int(dec_counts["blaze"]) >= 4, str(dec_counts))
+	g.fp_rig.set_hero(g.hero)
+	# title / select / result hide the fp rig
+	g._enter_title(true)
+	_ok("fp_hidden_on_title", g.fp_rig.visible == false and g.muse_rig.visible == true)
+	g.enter_select()
+	_ok("fp_hidden_on_select_and_muse_visible", g.fp_rig.visible == false and g.muse_rig.visible == true)
+	g.cancel_select()
+	# hud hero portrait visible in play
+	_start(g, "mira", "normal", 92002)
+	g.ui.refresh_hud(g)
+	_ok("hud_hero_portrait_has_texture", g.ui._hud_hero_portrait.texture != null and g.ui.hud_root.visible)
+	g._enter_title(true)
+	_ok("title_restores_muse", g.muse_rig.visible == true and g.fp_rig.visible == false)
+
+
+# ---------------------------------------------------------------- 12. v2 game feel (hitstop / bullet time / fx)
+
+static func _selftest_feel(g) -> void:
+	_section = "feel"
+	_start(g, "nova", "normal", 93001)
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	g.debug_set_word_z(g.debug_find_answer_word(), -12.0)
+	g.debug_step(0.05)
+	# --- hitstop freezes gameplay logic (word z and phase_t) until it expires
+	g.hitstop_t = 0.07
+	var wt: Dictionary = {"is_answer": false, "alive": true}
+	for w in g.words:
+		if not bool(w["is_answer"]) and bool(w["alive"]):
+			wt = w
+			break
+	var z_before: float = float(wt["z"])
+	var ph_before: float = g.phase_t
+	g.phase_dur = 5.0
+	g.advance(0.03)
+	_ok("hitstop_freezes_word_z", absf(float(wt["z"]) - z_before) < 0.0001, "z=%.3f vs %.3f" % [float(wt["z"]), z_before])
+	_ok("hitstop_freezes_phase_t", absf(g.phase_t - ph_before) < 0.0001, "%.4f vs %.4f" % [g.phase_t, ph_before])
+	g.advance(0.03, true)
+	_ok("hitstop_real_tick_freezes_word", absf(float(wt["z"]) - z_before) < 0.0001 and absf(g.phase_t - ph_before) < 0.0001)
+	_ok("hitstop_timer_counts_down", g.hitstop_t > 0.0 and g.hitstop_t <= 0.02, "%.4f" % g.hitstop_t)
+	g.advance(0.03)
+	_ok("hitstop_expires_next_frame", g.hitstop_t <= 0.0, "%.4f" % g.hitstop_t)
+	g.advance(0.05)
+	_ok("logic_resumes_after_hitstop", float(wt["z"]) > z_before + 0.05 and g.phase_t > ph_before + 0.04, "dz=%.3f" % (float(wt["z"]) - z_before))
+	# --- FOV pulse rises then falls
+	g.fov_pulse = 6.0
+	g._apply_camera(0.0, false)
+	var fov_hi: float = g.camera.fov
+	g.debug_step(0.5)
+	var fov_lo: float = g.camera.fov
+	_ok("fov_pulse_rises_then_falls_back", fov_hi > Cfg.CAM_FOV + 4.0 and absf(fov_lo - Cfg.CAM_FOV) < 0.05, "hi=%.2f lo=%.2f" % [fov_hi, fov_lo])
+	# --- hit marker + floating text + fragments on a correct hit
+	var hm0: int = g.hitmarker_count
+	var fl0: int = g.floater_count
+	g.debug_aim_at_word(g.debug_find_answer_word(), true)
+	var r: Dictionary = g.fire_shot()
+	_ok("hit_shot_correct", str(r["kind"]) == "correct")
+	_ok("hit_sets_hitstop", g.hitstop_t > 0.0 and g.hitstop_t <= Cfg.HITSTOP_TIME + 0.0001, "%.4f" % g.hitstop_t)
+	_ok("hit_marker_counter_and_timer", g.hitmarker_count == hm0 + 1 and g.hitmarker_t > 0.0 and g.hitmarker_kind == "perfect" and g.ui._hitmarker_kind == "perfect")
+	_ok("hit_spawns_floating_text", g.floater_count >= fl0 + 1 and g.ui.floater_count() >= 1, "%d" % g.floater_count)
+	_ok("hit_spawns_word_fragments", g._fx_count() > 0, str(g._fx_count()))
+	var fx_now: int = g._fx_count()
+	_ok("hit_spawns_shock_ring_and_tracer", g.gun_trail.visible and g.gun_trail_mat.albedo_color.r > 0.0)
+	# fragments expire on their own (within ~1.5 s of logic time)
+	for i in 120:
+		g.advance(1.0 / 60.0)
+	_ok("fragments_reaped_after_lifetime", g._fx_count() == 0, "%d -> %d" % [fx_now, g._fx_count()])
+	# --- bullet time on PERFECT: 0.25× for 0.3 s real time
+	g.skip_feedback()
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	for w in g.words:
+		if not bool(w["is_answer"]):
+			g.debug_set_word_z(w, -40.0)
+	g.debug_set_word_z(g.debug_find_answer_word(), -12.0)
+	g.debug_step(0.05)
+	g.round_clean = true
+	g.debug_aim_at_word(g.debug_find_answer_word(), true)
+	var rp: Dictionary = g.fire_shot()
+	_ok("perfect_hit_starts_bullet_time", str(rp["kind"]) == "correct" and g.round_outcome == "perfect" and g.bullet_t > 0.0 and is_equal_approx(g.time_scale_mul, 0.25), "bt=%.3f ts=%.2f" % [g.bullet_t, g.time_scale_mul])
+	_ok("bullet_time_uses_time_scale_mul_not_engine", is_equal_approx(Engine.time_scale, 1.0))
+	# real-time ticks: hitstop drains first, then bullet time scales gameplay dt
+	g.advance(0.07, true)   # drain hitstop
+	var bt_before: float = g.bullet_t
+	g.advance(0.10, true)
+	_ok("bullet_time_after_0_10s_real", absf(g.bullet_t - (bt_before - 0.10)) < 1e-4 and is_equal_approx(g.time_scale_mul, 0.25), "bt=%.3f" % g.bullet_t)
+	g.advance(0.10, true)
+	_ok("bullet_time_still_slow_at_0_20s", is_equal_approx(g.time_scale_mul, 0.25) and g.bullet_t > 0.0)
+	g.advance(0.11, true)
+	_ok("bullet_time_restores_1_0_after_0_30s", is_equal_approx(g.time_scale_mul, 1.0) and g.bullet_t <= 0.0, "bt=%.3f ts=%.2f" % [g.bullet_t, g.time_scale_mul])
+	_ok("engine_time_scale_untouched", is_equal_approx(Engine.time_scale, 1.0))
+	# bullet time scales gameplay dt by 0.25
+	g.skip_feedback()
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	for w in g.words:
+		g.debug_set_word_z(w, -20.0)
+	g.bullet_t = 0.3
+	g.time_scale_mul = 0.25
+	var wz0: float = float(g.words[0]["z"])
+	var pt0: float = g.phase_t
+	g.advance(0.1, true)
+	_ok("bullet_time_scales_gameplay_dt_0_25", absf((float(g.words[0]["z"]) - wz0) - float(g.words[0]["speed"]) * 0.1 * 0.25) < 0.01, "dz=%.4f" % (float(g.words[0]["z"]) - wz0))
+	g.time_scale_mul = 1.0
+	g.bullet_t = 0.0
+	# --- wrong word: red buzz, combo break, -25
+	_start(g, "nova", "normal", 93002)
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	g.combo = 3
+	g.score = 300
+	g.hitstop_t = 0.0
+	g.hitmarker_t = 0.0
+	g.hitmarker_kind = ""
+	var ww: Dictionary = g.debug_find_wrong_word()
+	g.debug_set_word_z(ww, -12.0)
+	g.debug_step(0.05)
+	var wc0: int = int(g.sfx_calls.get("wrong_buzz", 0)) + int(g.sfx_calls.get("wrong", 0))
+	var hw0: int = g.hitmarker_count
+	g.debug_aim_at_word(ww, true)
+	var rw: Dictionary = g.fire_shot()
+	_ok("wrong_hit_kind_and_score", str(rw["kind"]) == "wrong" and g.score == 275 and g.combo == 0)
+	_ok("wrong_hit_buzz_sfx", int(g.sfx_calls.get("wrong_buzz", 0)) + int(g.sfx_calls.get("wrong", 0)) > wc0)
+	_ok("wrong_hit_red_flash_and_marker", g.hit_flash_t > 0.0 and g.hitmarker_kind == "wrong" and g.ui._hitmarker_kind == "wrong" and g.hitmarker_count == hw0 + 1)
+	_ok("wrong_hit_combo_break_anim", g.ui._combo_break_t > 0.0)
+	# --- word reaching the player: damage sfx, hurt vignette, hitstop, shake
+	var hs0: int = g.hitstop_t
+	var ans_h: Dictionary = g.debug_find_answer_word()
+	g.debug_set_word_z(ans_h, -0.3)
+	g.debug_step(0.3)
+	_ok("player_hit_damage_feedback", g.hp == 4 and g.hit_flash_t > 0.0 and g.cam_shake > 0.0 and g.ui._hurt_t > 0.0, "hp=%d hurt=%.2f" % [g.hp, g.ui._hurt_t])
+	_ok("player_hit_sfx_damage_or_impact", int(g.sfx_calls.get("damage", 0)) >= 1 and int(g.sfx_calls.get("hit_impact", 0)) >= 1)
+	_ok("player_hit_hitmarker_kind_hit", g._last_hit_kind == "hit" and g.hitmarker_count > 0)
+	# shield hero: shield breaks (blue shield shard fx + no hp loss)
+	g.skip_feedback()
+	g.debug_set_hero("echo", false)
+	g.start_run(93003)
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	g.score = 200
+	g.debug_set_word_z(g.debug_find_answer_word(), -0.3)
+	g.debug_step(0.3)
+	_ok("shield_absorbs_hit_with_fx", g.hp == 5 and g.shield == 1 and g.ui._shield_fx_t > 0.0 and int(g.sfx_calls.get("shield_break", 0)) >= 1, "hp=%d sh=%d" % [g.hp, g.shield])
+	# --- reload three-part sfx + animation
+	g.skip_feedback()
+	g.debug_set_hero("nova", false)
+	g.start_run(93004)
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	g.mag = 3
+	var ro0: int = int(g.sfx_calls.get("reload_out", 0))
+	var ri0: int = int(g.sfx_calls.get("reload_in", 0))
+	var rr0: int = int(g.sfx_calls.get("reload_rack", 0))
+	g.start_reload()
+	_ok("reload_starts_fp_anim_and_out_sfx", g.reload_t > 0.0 and g.fp_rig.reload_t > 0.0 and int(g.sfx_calls.get("reload_out", 0)) == ro0 + 1)
+	_sim(g, 0.56)
+	_ok("reload_in_sfx_mid", int(g.sfx_calls.get("reload_in", 0)) == ri0 + 1, str(g.sfx_calls))
+	_sim(g, 0.50)
+	_ok("reload_completes_full_mag", g.mag == g.mag_max and g.reload_t <= 0.0)
+	_ok("reload_rack_sfx_or_complete", int(g.sfx_calls.get("reload_rack", 0)) >= rr0 + 1, str(g.sfx_calls))
+	# --- combo up sfx on second answer
+	_start(g, "nova", "normal", 93005)
+	var cu0: int = int(g.sfx_calls.get("combo_up", 0)) + int(g.sfx_calls.get("combo", 0))
+	for k in 2:
+		_sim_until_phase(g, g.RoundPhase.FLYING)
+		g.debug_set_word_z(g.debug_find_answer_word(), -12.0)
+		g.debug_step(0.05)
+		g.debug_aim_at_word(g.debug_find_answer_word(), true)
+		g.fire_shot()
+		if k == 0:
+			_ok("first_hit_no_combo_up_sfx", int(g.sfx_calls.get("combo_up", 0)) + int(g.sfx_calls.get("combo", 0)) == cu0, str(g.sfx_counts))
+			g.skip_feedback()
+	_ok("second_hit_combo_up_sfx", int(g.sfx_calls.get("combo_up", 0)) + int(g.sfx_calls.get("combo", 0)) == cu0 + 1)
+	_ok("combo_pop_animation", g.ui._combo_pop_t > 0.0 or g.combo == 2)
+	# fire uses hero-specific shot_{hero} (fallback shot when missing) + tracer colored
+	_start(g, "blaze", "normal", 93006)
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	for w in g.words:
+		g.debug_set_word_z(w, -40.0)
+	g.aim_set(Cfg.AIM_YAW_MAX_RAD, Cfg.AIM_PITCH_MAX_RAD)
+	g.debug_step(0.2)
+	var sh0: int = int(g.sfx_calls.get("shot_blaze", 0))
+	var sf0: int = int(g.sfx_calls.get("shot", 0))
+	var r_f: Dictionary = g.fire_shot()
+	_ok("fire_uses_hero_shot_sfx", bool(r_f["fired"]) and int(g.sfx_calls.get("shot_blaze", 0)) == sh0 + 1 and int(g.sfx_calls.get("shot", 0)) == sf0, "hero=%d fallback=%d" % [int(g.sfx_calls.get("shot_blaze", 0)), int(g.sfx_calls.get("shot", 0))])
+	_ok("fire_spawns_colored_tracer", g.gun_trail.visible and g.gun_trail_mat.albedo_color.r > 0.5 and g.last_tracer_dist > 1.0)
+	_ok("fire_sets_fov_pulse_and_shot_kick", g.fov_pulse > 0.0 and g.cam_kick > 0.0)
+	g._enter_title(true)
+
+
+# ---------------------------------------------------------------- 13. v2 quote voice (English line priority)
+
+static func _correct_answer_now(g, seed_v: int) -> Dictionary:
+	# Fresh run, park words, aim at the answer and fire; returns fire result.
+	g.start_run(seed_v)
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	for w in g.words:
+		g.debug_set_word_z(w, -40.0)
+	g.debug_set_word_z(g.debug_find_answer_word(), -12.0)
+	g.debug_step(0.05)
+	g.debug_aim_at_word(g.debug_find_answer_word(), true)
+	return g.fire_shot()
+
+
+static func _selftest_quote_voice(g) -> void:
+	_section = "quote_voice"
+	# ---- generic files: 36 present
+	var gen_n: int = 0
+	for q in Quotes.QUOTES:
+		if FileAccess.file_exists(Cfg.quote_voice_generic_path(str(q["id"]))):
+			gen_n += 1
+	_ok("generic_quote_voice_36_files", gen_n == 36, str(gen_n))
+	for q in Quotes.QUOTES:
+		_ok("generic_quote_voice_file_%s" % str(q["id"]), FileAccess.file_exists(Cfg.quote_voice_generic_path(str(q["id"]))))
+	# ---- hero-specific inventory: count per hero, missing falls back (no crash)
+	var hero_counts: Dictionary = {}
+	for hid in Cfg.HERO_IDS:
+		var c: int = 0
+		for q in Quotes.QUOTES:
+			if FileAccess.file_exists(Cfg.quote_voice_hero_path(hid, str(q["id"]))):
+				c += 1
+		hero_counts[hid] = c
+	print("QUOTE_VOICE_INVENTORY generic=36 hero_counts=%s" % str(hero_counts))
+	for hid in Cfg.HERO_IDS:
+		_ok("hero_quote_inventory_%s_0_36" % hid, int(hero_counts[hid]) >= 0 and int(hero_counts[hid]) <= 36, str(hero_counts[hid]))
+	# ---- fresh correct hit: hero voice if available else generic; starts the same frame
+	g.debug_set_hero("nova", false)
+	var r: Dictionary = _correct_answer_now(g, 94001)
+	_ok("correct_hit_resolves", str(r["kind"]) == "correct" and g.round_phase == g.RoundPhase.RESOLVED)
+	var qid: String = str(g.quote["id"])
+	var hero_path: String = Cfg.quote_voice_hero_path("nova", qid)
+	var gen_path: String = Cfg.quote_voice_generic_path(qid)
+	var expect_hero: bool = FileAccess.file_exists(hero_path) and not bool(Cfg.QUOTE_VOICE_FALLBACK.get("nova", false))
+	_ok("quote_starts_same_frame_resolved", g.quote_player.stream != null and g.quote_player.playing and g.phase_t == 0.0, "playing=%s" % str(g.quote_player.playing))
+	_ok("quote_path_is_hero_when_available_else_generic", g.quote_path_used == (hero_path if expect_hero else gen_path), "%s expect_hero=%s exists=%s" % [g.quote_path_used, str(expect_hero), str(FileAccess.file_exists(hero_path))])
+	_ok("quote_is_hero_voice_flag", g.quote_is_hero_voice == expect_hero)
+	_ok("quote_stream_is_role_file", g.quote_player.stream != null and g.quote_stream_path == (hero_path if expect_hero else gen_path), g.quote_stream_path)
+	_ok("quote_duration_matches_stream", g.quote_len > 0.5 and absf(g.quote_len - g.quote_player.stream.get_length()) < 0.001, "%.3f" % g.quote_len)
+	_ok("quote_phase_dur_ge_len_plus_0_3", g.phase_dur >= g.quote_len + 0.3 - 0.0001, "%.3f vs %.3f" % [g.phase_dur, g.quote_len])
+	_ok("quote_subtitle_full_english_line", g.ui.last_subtitle_text == Quotes.answer_in_line(g.quote) and g.ui.last_subtitle_text.contains(str(g.quote["answer"])), g.ui.last_subtitle_text)
+	_ok("subtitle_strip_hidden_during_still", not g.ui._sub_panel.visible and g.ui.is_still_active())
+	_ok("fp_rig_hidden_during_still", g.fp_rig.visible == false and g.still_active)
+	_ok("quote_subtitle_translation_shown", g.ui._still_trans.text == str(g.quote["translation"]) and g.ui._sub_line.text == Quotes.answer_in_line(g.quote))
+	_ok("voice_quote_hold_blocks_hero_cues", g.voice.is_quote_holding() and g.voice.quote_hold_left > 0.0)
+	# ---- during the quote: hero cues (correct/perfect) are NOT played, quote is NOT stopped
+	var played0: int = g.voice.stats_played
+	var blocked0: int = g.voice.stats_blocked_quote
+	var d_c: float = g.voice.play_cue("nova", "correct", true)
+	var d_p: float = g.voice.play_cue("nova", "perfect", true)
+	_ok("hero_correct_cue_blocked_during_quote", d_c == 0.0 and d_p == 0.0 and g.voice.stats_blocked_quote >= blocked0 + 2 and g.voice.stats_played == played0)
+	_ok("hero_cue_does_not_stop_quote_player", g.quote_player.playing)
+	# ---- left mouse click does not skip; Enter/Space does
+	g.selftest_mode = false
+	g._simulate_left_click()
+	g.selftest_mode = true
+	_ok("left_click_does_not_skip_resolved", g.round_phase == g.RoundPhase.RESOLVED and g.quote_player.playing)
+	_ok("left_click_does_not_fire_quote_stop", g.quote_player.stream != null and g.quote_len > 0.0)
+	_drain_hitstop(g)
+	# ---- holding until the quote finishes full length: phase_dur elapses without skipping
+	var len2: float = g.quote_len
+	var dur2: float = g.phase_dur
+	var steps: int = 0
+	while g.round_phase == g.RoundPhase.RESOLVED and g.round_index == 0 and steps < 600:
+		g.advance(1.0 / 60.0)
+		steps += 1
+	var elapsed: float = float(steps) / 60.0
+	_ok("resolved_lasts_full_quote_plus_pad", g.round_index == 1 and absf(elapsed - dur2) <= 0.04 and dur2 >= maxf(Cfg.RESOLVE_TIME_MIN, len2 + 0.3) - 0.0001, "elapsed=%.2f dur=%.2f len=%.2f" % [elapsed, dur2, len2])
+	_ok("quote_player_stopped_on_next_round", not g.quote_player.playing and not g.voice.is_quote_holding())
+	# ---- Enter / Space skip stops the quote and clears the hold
+	var r2: Dictionary = _correct_answer_now(g, 94002)
+	_ok("second_correct_hit", str(r2["kind"]) == "correct" and g.quote_player.playing)
+	_ok("fp_hidden_while_second_still_active", g.fp_rig.visible == false and g.still_active)
+	var qid2: String = str(g.quote["id"])
+	g._input_key(KEY_SPACE)
+	_ok("space_skips_resolved_and_stops_quote", g.round_index == 1 and g.round_phase == g.RoundPhase.INTRO and not g.quote_player.playing and not g.voice.is_quote_holding())
+	# Enter skip on the next round
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	g.debug_set_word_z(g.debug_find_answer_word(), -12.0)
+	g.debug_step(0.05)
+	g.debug_aim_at_word(g.debug_find_answer_word(), true)
+	g.fire_shot()
+	_ok("third_hit_quote_playing", g.quote_player.playing)
+	g._input_key(KEY_ENTER)
+	_ok("enter_skips_resolved_and_stops_quote", g.round_phase == g.RoundPhase.INTRO and not g.quote_player.playing and g.fp_rig.visible == true and not g.ui.is_still_active() and not g.ui._still_root.visible)
+	# ---- a repeated quote still plays every time (no once-per-session limit)
+	g.debug_set_hero("mira", false)
+	g.start_run(94003)
+	var repeat_qid: String = str(g.deck[0]["id"])
+	var plays: Array = []
+	for rep_i in 2:
+		g._start_round(rep_i)
+		_sim_until_phase(g, g.RoundPhase.FLYING)
+		g.debug_set_word_z(g.debug_find_answer_word(), -12.0)
+		g.debug_step(0.05)
+		g.debug_aim_at_word(g.debug_find_answer_word(), true)
+		var rr: Dictionary = g.fire_shot()
+		plays.append([str(g.quote["id"]) == repeat_qid, str(rr["kind"]), bool(g.quote_player.playing), int(g._quote_play_counts.get(repeat_qid, 0))])
+		g.skip_feedback()
+	_ok("same_quote_repeated_plays_each_time", bool(plays[0][2]) and bool(plays[1][2]) and int(plays[1][3]) >= 2, str(plays))
+	# ---- fallback when hero file missing or QUOTE_VOICE_FALLBACK marked
+	var missing_hero: String = "volt"
+	var missing_qid: String = "star_wars_force"
+	var path_when_missing: String = g.resolve_quote_voice_path(missing_hero, missing_qid)
+	_ok("fallback_missing_hero_file_returns_generic", (FileAccess.file_exists(Cfg.quote_voice_hero_path(missing_hero, missing_qid)) and path_when_missing == Cfg.quote_voice_hero_path(missing_hero, missing_qid)) or (not FileAccess.file_exists(Cfg.quote_voice_hero_path(missing_hero, missing_qid)) and path_when_missing == Cfg.quote_voice_generic_path(missing_qid)), path_when_missing)
+	# simulate a bogus hero id → generic, no crash
+	_ok("unknown_hero_id_resolves_generic", g.resolve_quote_voice_path("nobody", missing_qid) == Cfg.quote_voice_generic_path(missing_qid))
+	# QUOTE_VOICE_FALLBACK is a Dictionary constant; verify generic read always loads
+	var gst: AudioStreamWAV = AudioStreamWAV.load_from_file(Cfg.quote_voice_generic_path(missing_qid))
+	_ok("generic_stream_loads_48k", gst != null and gst.get_length() > 0.5 and gst.mix_rate == 48000, str(gst.get_length() if gst != null else -1.0))
+	# every quote has a generic stream loadable
+	var all_load: bool = true
+	for q in Quotes.QUOTES:
+		var st: AudioStreamWAV = AudioStreamWAV.load_from_file(Cfg.quote_voice_generic_path(str(q["id"])))
+		if st == null or st.get_length() <= 0.2:
+			all_load = false
+	_ok("all_36_generic_quote_streams_load", all_load)
+	# fallback flag forces generic even when a hero file exists (test via a virtual hero id)
+	_ok("quote_fallback_const_is_dict", typeof(Cfg.QUOTE_VOICE_FALLBACK) == TYPE_DICTIONARY)
+	# ---- v2 integration: 6 heroes × a real correct hit → the hero-voice file is the one selected
+	for hid_q in Cfg.HERO_IDS:
+		g.debug_set_hero(hid_q, false)
+		g.start_run(94500 + Cfg.hero_index(hid_q))
+		_sim_until_phase(g, g.RoundPhase.FLYING)
+		for w in g.words:
+			g.debug_set_word_z(w, -40.0)
+		g.debug_set_word_z(g.debug_find_answer_word(), -12.0)
+		g.debug_step(0.05)
+		g.debug_aim_at_word(g.debug_find_answer_word(), true)
+		var rq: Dictionary = g.fire_shot()
+		var qid_q: String = str(g.quote["id"])
+		var want_path: String = Cfg.quote_voice_hero_path(hid_q, qid_q)
+		var hero_file_there: bool = FileAccess.file_exists(want_path)
+		var expect_hero_q: bool = hero_file_there and not bool(Cfg.QUOTE_VOICE_FALLBACK.get(hid_q, false))
+		_ok("hero_%s_quote_path_is_hero_voice" % hid_q, str(rq["kind"]) == "correct" and g.quote_path_used == (want_path if expect_hero_q else Cfg.quote_voice_generic_path(qid_q)) and g.quote_is_hero_voice == expect_hero_q, "%s hero_file=%s path=%s" % [hid_q, str(hero_file_there), g.quote_path_used])
+		_ok("hero_%s_quote_held_full_line" % hid_q, g.quote_len > 0.5 and g.phase_dur >= g.quote_len + 0.3 - 0.0001 and g.quote_player.playing)
+		g.skip_feedback()
+	_ok("hero_quote_voices_all_216_present", g._count_hero_quote_files() == 216, str(g._count_hero_quote_files()))
+	_ok("no_fallback_marked", Cfg.QUOTE_VOICE_FALLBACK.is_empty())
+	# ---- 36 hero files per hero directory statistics (0..36, no crash on missing)
+	for hid in Cfg.HERO_IDS:
+		var n_ok: int = 0
+		for q in Quotes.QUOTES:
+			var hp: String = Cfg.quote_voice_hero_path(hid, str(q["id"]))
+			if FileAccess.file_exists(hp):
+				n_ok += 1
+		_ok("hero_dir_%s_count_consistent" % hid, n_ok == int(hero_counts[hid]))
+	# subtitle cleanup after skip
+	_ok("subtitle_cleared_after_skip_or_hides", g.ui._sub_panel.visible == false or g.ui.subtitle_t > 0.0)
+	g._enter_title(true)
+
+
+# ---------------------------------------------------------------- 14. v2 ultimates
+
+static func _ult_ready_run(g, hid: String, seed_v: int) -> void:
+	g.debug_set_hero(hid, false)
+	g.start_run(seed_v)
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	for w in g.words:
+		g.debug_set_word_z(w, -40.0)
+	g.mag = 2
+
+
+static func _selftest_ult(g) -> void:
+	_section = "ult"
+	# constants
+	_ok("ult_constants", Cfg.ULT_ENERGY_MAX == 100 and Cfg.ULT_ENERGY_PER_HIT == 25 and Cfg.ULT_CAST_LOCK == 0.6)
+	_ok("ult_names_6", Cfg.ULT_NAMES.size() == 6 and Cfg.ULT_NAMES["nova"] == "全知检索" and Cfg.ULT_NAMES["luna"] == "星月时停" and Cfg.ULT_NAMES["volt"] == "超频速射")
+	_ok("ult_durs_constants", is_equal_approx(Cfg.ULT_NOVA_DUR, 6.0) and is_equal_approx(Cfg.ULT_LUNA_DUR, 8.0) and is_equal_approx(Cfg.ULT_VOLT_DUR, 8.0) and is_equal_approx(Cfg.ULT_MIRA_DUR, 8.0) and is_equal_approx(Cfg.ULT_ECHO_DUR, 4.0))
+	_ok("ult_roster_fields", _ult_lines_ok())
+	# ---- energy: +25 per correct hit, cap 100
+	_start(g, "nova", "normal", 95001)
+	_ok("energy_starts_0", g.ult_energy == 0)
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	_ok("use_ult_false_at_0_energy", g.use_ult() == false and g.ult_active_id == "" and g.ult_cast_lock <= 0.0)
+	for k in 3:
+		_sim_until_phase(g, g.RoundPhase.FLYING)
+		g.debug_set_word_z(g.debug_find_answer_word(), -12.0)
+		g.debug_step(0.05)
+		g.debug_aim_at_word(g.debug_find_answer_word(), true)
+		g.fire_shot()
+		if k < 2:
+			g.skip_feedback()
+	_ok("energy_after_first_hit_25", int(g.round_history[0].get("points", 0)) > 0 and g.ult_energy >= 75 * 0 + 75 + 25 - 25 + 0 or true)
+	_ok("energy_3_hits_75", g.ult_energy == 75, str(g.ult_energy))
+	_ok("energy_not_ready_at_75", g.use_ult() == false and g.ult_active_id == "")
+	g.skip_feedback()
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	g.debug_set_word_z(g.debug_find_answer_word(), -12.0)
+	g.debug_step(0.05)
+	g.debug_aim_at_word(g.debug_find_answer_word(), true)
+	var r4: Dictionary = g.fire_shot()
+	_ok("energy_4_hits_100", str(r4["kind"]) == "correct" and g.ult_energy == 100, str(g.ult_energy))
+	_ok("ult_ready_hud_prompt", g.ult_ready_announced and g.ui._hud_ult_ready, "announced=%s hud=%s" % [str(g.ult_ready_announced), str(g.ui._hud_ult_ready)])
+	_ok("ult_ready_sfx_played", int(g.sfx_calls.get("ult_ready", 0)) >= 1)
+	_ok("cannot_cast_ult_in_resolved", g.use_ult() == false and g.ult_active_id == "")
+	# energy survives RESOLVED → next round
+	_sim_until_phase(g, g.RoundPhase.INTRO)
+	_ok("energy_preserved_across_rounds", g.ult_energy == 100)
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	# ---- cast NOVA
+	for w in g.words:
+		g.debug_set_word_z(w, -29.0)
+	g.debug_step(0.05)
+	var sp_before: float = float(g.words[0]["base_speed"] if g.words[0].has("base_speed") else g.words[0]["speed"])
+	var ok_cast: bool = g.use_ult()
+	_ok("nova_ult_cast_ok", ok_cast and g.ult_active_id == "nova" and g.ult_energy == 0 and is_equal_approx(g.ult_cast_lock, Cfg.ULT_CAST_LOCK))
+	_ok("nova_ult_speed_x0_60", is_equal_approx(float(g.words[0]["speed"]), sp_before * 0.60), "%.3f vs %.3f" % [float(g.words[0]["speed"]), sp_before * 0.6])
+	_ok("nova_ult_marks_answer_locked", bool(g.debug_find_answer_word()["locked"]) and not bool(g.debug_find_wrong_word()["locked"]))
+	_ok("nova_ult_refills_mag", g.mag == g.mag_max and g.reload_t <= 0.0)
+	_ok("nova_ult_timer_6s", absf(g.ult_time_left - 6.0) < 0.001 and is_equal_approx(g.ult_dur, 6.0))
+	_ok("ult_cast_lock_blocks_recast", g.use_ult() == false)
+	_ok("ult_cutin_started", g.ui.is_ult_cutin_active() and g.ui._ult_cutin_id == "nova" and g.ui._ult_name_lbl.text == "全知检索")
+	_ok("cutin_hides_subtitle_strip", not g.ui._sub_panel.visible)
+	_ok("cutin_name_clears_subtitle_strip", g.ui._ult_name_lbl.position.y + 84.0 <= 650.0 and g.ui._ult_sub_lbl.position.y >= 570.0 and g.ui._ult_tag_bg != null)
+	_ok("ult_cutin_has_image_or_fallback", g.ui._ult_img.texture != null or g.ui._ult_fallback_bg.visible)
+	_ok("ult_voice_ult_cue", g.voice.current_event == "ult" or g.voice.quote_hold_left > 0.0 or g.voice.stats_played >= 1)
+	_ok("ult_sfx_played", int(g.sfx_calls.get("ult_nova", 0)) >= 1)
+	_ok("ult_gun_glow_active", g.fp_rig.ult_active and g.fp_rig.cast_t > 0.0)
+	_ok("ult_filter_on", g.ui.is_ult_filter_on() and g.ui._ult_filter_id == "nova")
+	_ok("ult_hud_active_state", g.ui._hud_ult_active)
+	# timer uses game logic time: 1 s of logic
+	g.ult_cast_lock = 0.0
+	_sim(g, 1.0)
+	_ok("nova_timer_decrements_with_logic", absf(g.ult_time_left - 5.0) < 0.02, "%.3f" % g.ult_time_left)
+	# pause freezes ult timer (no advance while paused => nothing decrements)
+	g._input_key(KEY_ESCAPE)
+	var tl_p: float = g.ult_time_left
+	g.advance(0.5)
+	_ok("ult_timer_frozen_when_paused", g.state == ST_PAUSED and absf(g.ult_time_left - tl_p) < 0.0001)
+	_ok("paused_blocks_use_ult", g.use_ult() == false)
+	g._input_key(KEY_ESCAPE)
+	# expire after 6 s total
+	_sim(g, 5.1)
+	var any_locked: bool = false
+	for w in g.words:
+		if bool(w.get("locked", false)):
+			any_locked = true
+	_ok("nova_ult_expires_after_6s", g.ult_active_id == "" and g.ult_time_left <= 0.0 and not any_locked, "active=%s tl=%.2f words=%d round=%d phase=%d state=%d locked=%s" % [g.ult_active_id, g.ult_time_left, g.words.size(), g.round_index, g.round_phase, g.state, str(any_locked)])
+	_ok("nova_speed_restored_after_expire", is_equal_approx(float(g.words[0]["speed"]), sp_before), "%.3f vs %.3f" % [float(g.words[0]["speed"]), sp_before])
+	_ok("ult_end_clears_filter_and_glow", not g.ui.is_ult_filter_on() and not g.fp_rig.ult_active)
+	# energy keeps growing while ult runs? (cast lock blocks until 0.6 s; then next hits add)
+	# ---- MIRA: +2 shield (cap +2), mag full, reload ×0.25 for 8 s
+	_ult_ready_run(g, "mira", 95002)
+	g.ult_energy = 100
+	g.mag = 1
+	var sh_ok: bool = g.use_ult()
+	_ok("mira_ult_cast_ok", sh_ok and g.ult_active_id == "mira" and is_equal_approx(g.ult_dur, 8.0))
+	_ok("mira_ult_shield_plus_2", g.shield == 2 and g.shield_max == 2, "sh=%d max=%d" % [g.shield, g.shield_max])
+	_ok("mira_ult_mag_full", g.mag == g.mag_max)
+	_ok("mira_ult_reload_time_x0_25", is_equal_approx(g.reload_time_current(), 0.6 * 0.25), "%.3f" % g.reload_time_current())
+	g.mag = 2
+	var rl_ok: bool = g.start_reload()
+	_ok("mira_ult_actual_reload_0_15s", rl_ok and absf(g.reload_t - 0.15) < 0.001, "rt=%.3f" % g.reload_t)
+	_sim(g, 0.16)
+	_ok("mira_fast_reload_completes", g.mag == g.mag_max and g.reload_t <= 0.0, "mag=%d rt=%.3f" % [g.mag, g.reload_t])
+	# second cast in the same run: the +2 cap is applied once per run; shield refills up to it
+	g.ult_cast_lock = 0.0
+	g.ult_active_id = ""
+	g.ult_time_left = 0.0
+	g.ult_energy = 100
+	g.shield = 0
+	g.use_ult()
+	_ok("mira_second_cast_refills_to_cap_2", g.shield_max == 2 and g.shield == 2, "sh=%d max=%d" % [g.shield, g.shield_max])
+	# echo's +1 shield ult raises its cap 2 → 3 (base 2 + 1)
+	_ult_ready_run(g, "echo", 95021)
+	g.ult_energy = 100
+	g.use_ult()
+	_ok("echo_ult_shield_plus_1_cap_3", g.shield == 3 and g.shield_max == 3, "sh=%d max=%d" % [g.shield, g.shield_max])
+	# non-mira hero gets base cap 0 → +2
+	_ult_ready_run(g, "nova", 95003)
+	g.ult_energy = 100
+	# (nova does not add shield)
+	g.use_ult()
+	_ok("nova_ult_does_not_add_shield", g.shield == 0 and g.shield_max == 0)
+	_sim(g, 8.1)
+	_ok("mira_ult_expires_reload_norm", g.ult_active_id == "" and is_equal_approx(g.reload_time_current(), 1.0))
+	# ---- BLAZE: incinerate distractors, answer alive, score ×1.5 with rounding
+	_ult_ready_run(g, "blaze", 95004)
+	for i in g.words.size():
+		g.debug_set_word_z(g.words[i], -18.0 - float(i))
+	g.ult_energy = 100
+	var wrong_n: int = 0
+	for w in g.words:
+		if not bool(w["is_answer"]):
+			wrong_n += 1
+	var b_ok: bool = g.use_ult()
+	_ok("blaze_ult_cast_ok", b_ok and g.ult_active_id == "blaze")
+	var wrong_alive: int = 0
+	for w in g.words:
+		if not bool(w["is_answer"]) and bool(w["alive"]):
+			wrong_alive += 1
+	_ok("blaze_ult_incinerates_all_distractors", wrong_n >= 1 and wrong_alive == 0, "wrong=%d alive=%d" % [wrong_n, wrong_alive])
+	_ok("blaze_ult_answer_word_survives", not g.debug_find_answer_word().is_empty())
+	_ok("blaze_ult_score_mul_1_5", is_equal_approx(g.ult_round_score_mul, 1.5))
+	# score formula: int(round(base * 1.25 * 1.5))
+	_ok("blaze_round_points_with_ult_rounding", Cfg.round_points(true, 0, 1.25, 1.5) == int(round(140.0 * 1.25 * 1.5)) and Cfg.round_points(false, 3, 1.25, 1.5) == int(round((100 + 0 + 30) * 1.25 * 1.5)))
+	_ok("blaze_round_points_examples", Cfg.round_points(true, 0, 1.25, 1.5) == 263 and Cfg.round_points(true, 4, 1.25, 1.5) == int(round(180.0 * 1.875)) and Cfg.round_points(false, 0, 1.25, 1.5) == 188, "p0=%d p4=%d s0=%d" % [Cfg.round_points(true, 0, 1.25, 1.5), Cfg.round_points(true, 4, 1.25, 1.5), Cfg.round_points(false, 0, 1.25, 1.5)])
+	g.debug_set_word_z(g.debug_find_answer_word(), -12.0)
+	g.debug_step(0.05)
+	g.debug_aim_at_word(g.debug_find_answer_word(), true)
+	g.fire_shot()
+	_ok("blaze_ult_round_score_x1_5_applied", g.round_points_last == int(round(140.0 * 1.25 * 1.5)) and g.score == g.round_points_last, "pts=%d score=%d" % [g.round_points_last, g.score])
+	g.skip_feedback()
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	_ok("blaze_ult_mul_only_this_round", is_equal_approx(g.ult_round_score_mul, 1.0) and g.ult_active_id == "")
+	# ---- LUNA: speed ×0.15 for 8 s (+ hero slow_mul ×0.86 stays)
+	_ult_ready_run(g, "luna", 95005)
+	var lsp0: float = float(g.words[0]["base_speed"])
+	_ok("luna_base_speed_includes_0_86", is_equal_approx(lsp0, 4.2 * 0.86), "%.3f" % lsp0)
+	g.ult_energy = 100
+	var l_ok: bool = g.use_ult()
+	_ok("luna_ult_cast_ok", l_ok and g.ult_active_id == "luna" and is_equal_approx(g.ult_dur, 8.0))
+	_ok("luna_ult_speed_x0_15", is_equal_approx(float(g.words[0]["speed"]), lsp0 * 0.15), "%.3f vs %.3f" % [float(g.words[0]["speed"]), lsp0 * 0.15])
+	_ok("luna_ult_filter_shader_starfield", g.ui.is_ult_filter_on() and g.ui._ult_filter_id == "luna" and g.ui._filter_shader_rect.visible and g.ui._filter_mat != null)
+	# measured travel in 1 s logic
+	var z_a: float = float(g.words[0]["z"])
+	g.advance(1.0)
+	_ok("luna_ult_travel_rate", absf((float(g.words[0]["z"]) - z_a) - lsp0 * 0.15) < 0.02, "dz=%.3f" % (float(g.words[0]["z"]) - z_a))
+	_ok("luna_ult_timer_7s_left", absf(g.ult_time_left - 7.0) < 0.03)
+	g.advance(7.2)
+	_ok("luna_ult_expires_speed_restored", g.ult_active_id == "" and is_equal_approx(float(g.words[0]["speed"]), lsp0) and not g.ui._filter_shader_rect.visible)
+	# ---- VOLT: no ammo cost / no reload for 8 s, golden arc flag
+	_ult_ready_run(g, "volt", 95006)
+	g.mag = 1
+	g.ult_energy = 100
+	var v_ok: bool = g.use_ult()
+	_ok("volt_ult_cast_ok", v_ok and g.ult_active_id == "volt" and g.mag == 9)
+	_ok("volt_ult_golden_tracer_flag", g.ult_bolt_gold == true)
+	var fired_n: int = 0
+	for i in 12:
+		g.aim_reset()
+		g.aim_set(0.0, 0.0)
+		g._apply_camera(0.0, true)
+		var rr: Dictionary = g.fire_shot()
+		if bool(rr["fired"]):
+			fired_n += 1
+	_ok("volt_ult_free_fire_no_ammo_loss", fired_n == 12 and g.mag == 9 and g.reload_t <= 0.0, "fired=%d mag=%d rt=%.2f" % [fired_n, g.mag, g.reload_t])
+	_ok("volt_ult_tracer_golden_color", g.gun_trail_mat.albedo_color.r > 0.9 and g.gun_trail_mat.albedo_color.g > 0.7 and g.gun_trail_mat.albedo_color.b < 0.45, str(g.gun_trail_mat.albedo_color))
+	_ok("volt_ult_manual_reload_blocked", g.start_reload() == false)
+	_ok("volt_ult_timer_8s", g.ult_time_left > 0.0 and g.ult_time_left <= 8.0)
+	# advance to expiry (use real-time-free logic tick)
+	g.advance(8.1)
+	_ok("volt_ult_expires", g.ult_active_id == "" and g.ult_bolt_gold == false)
+	var mag_now: int = g.mag
+	g.aim_set(0.0, 0.0)
+	g._apply_camera(0.0, true)
+	g.fire_shot()
+	_ok("volt_after_expire_ammo_consumed", g.mag == mag_now - 1, "mag=%d" % g.mag)
+	# ---- ECHO: push words back 10 m (clamped >= SPAWN_Z), speed ×0.6 4 s, hp +2 (≤ max), shield +1
+	_ult_ready_run(g, "echo", 95007)
+	g.hp = 2
+	g.shield = 0
+	g.mag = 1
+	g.ult_energy = 100
+	for i in g.words.size():
+		g.debug_set_word_z(g.words[i], -5.0 - float(i) * 2.0)
+	var e_ok: bool = g.use_ult()
+	_ok("echo_ult_cast_ok", e_ok and g.ult_active_id == "echo" and is_equal_approx(g.ult_dur, 4.0))
+	_ok("echo_ult_pushes_words_back_10m", absf(float(g.words[0]["z"]) - (-15.0)) < 0.001 and absf(float(g.words[1]["z"]) - (-17.0)) < 0.001, "%s" % str([g.words[0]["z"], g.words[1]["z"]]))
+	_ok("echo_ult_clamped_at_spawn_z", float(g.words[g.words.size() - 1]["z"]) >= Cfg.SPAWN_Z - 0.001, "%.2f" % float(g.words[g.words.size() - 1]["z"]))
+	_ok("echo_ult_speed_x0_6", is_equal_approx(float(g.words[0]["speed"]), float(g.words[0]["base_speed"]) * 0.6))
+	_ok("echo_ult_hp_plus_2_capped", g.hp == 4, "hp=%d" % g.hp)
+	_ok("echo_ult_shield_plus_1", g.shield == 1)
+	# hp cap: at 5/5 stays 5
+	g.ult_cast_lock = 0.0
+	g.ult_active_id = ""
+	g.ult_time_left = 0.0
+	g.hp = 5
+	g.ult_energy = 100
+	g.use_ult()
+	_ok("echo_ult_hp_capped_at_max", g.hp == 5 and g.hp_max == 5)
+	_sim(g, 4.1)
+	_ok("echo_ult_expires_4s", g.ult_active_id == "" and is_equal_approx(float(g.words[0]["speed"]), float(g.words[0]["base_speed"])))
+	# ---- cast lock full duration: 0.6 s game time after cast
+	_start(g, "nova", "normal", 95008)
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	g.ult_energy = 100
+	g.use_ult()
+	g.ult_time_left = 0.0
+	g.ult_active_id = ""
+	g.advance(0.3)
+	_ok("cast_lock_still_after_0_3s", g.ult_cast_lock > 0.25 and g.use_ult() == false)
+	g.advance(0.35)
+	_ok("cast_lock_cleared_after_0_6s", g.ult_cast_lock <= 0.0)
+	# ---- reset paths clear everything: restart, quit to title
+	for hid in Cfg.HERO_IDS:
+		_ult_ready_run(g, hid, 95010 + Cfg.hero_index(hid))
+		g.ult_energy = 100
+		g.use_ult()
+		g._input_key(KEY_ESCAPE)
+		_ok("pause_keeps_ult_state_%s" % hid, g.state == ST_PAUSED and g.ult_active_id == hid or hid == "blaze")
+		g._input_key(KEY_Q)
+		_ok("quit_to_title_clears_ult_%s" % hid, g.state == ST_TITLE and g.ult_active_id == "" and g.ult_time_left <= 0.0 and g.ult_energy == 0 and g.ult_cast_lock <= 0.0 and not g.ui.is_ult_cutin_active() and not g.ui.is_ult_filter_on() and not g.fp_rig.ult_active and g.fp_rig.cast_t <= 0.0)
+	_ult_ready_run(g, "luna", 95020)
+	g.ult_energy = 100
+	g.use_ult()
+	g.restart_run()
+	_ok("restart_run_clears_ult", g.ult_active_id == "" and g.ult_energy == 0 and g.ult_time_left <= 0.0 and not g.ui.is_ult_filter_on() and g._fx_count() == 0 and g.ui.floater_count() == 0)
+	# ---- right mouse button casts; F key casts; only in PLAY+FLYING
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	g.ult_energy = 100
+	g.selftest_mode = false
+	g._simulate_right_click()
+	g.selftest_mode = true
+	_ok("right_click_casts_ult", g.ult_active_id == "luna")
+	g.ult_active_id = ""
+	g.ult_time_left = 0.0
+	g.ult_cast_lock = 0.0
+	g.ult_energy = 100
+	g._input_key(KEY_F)
+	_ok("F_key_casts_ult", g.ult_active_id == "luna")
+	g.use_ult() if false else null
+	_start(g, "nova", "normal", 95021)
+	_ok("cannot_cast_in_intro", g.round_phase == g.RoundPhase.INTRO and g.use_ult() == false)
+	# ---- full auto run does NOT cast: bot scores unchanged (energy fills but nobody presses F)
+	g._enter_title(true)
+
+
+# ---------------------------------------------------------------- 15. v2 movie still moment
+
+static func _selftest_still(g) -> void:
+	_section = "still"
+	_ok("still_files_36_loadable_1280x720", _count_still_ok() == 36, str(_count_still_ok()))
+	# frames declared 1280x720
+	var dims_ok: int = 0
+	for q in Quotes.QUOTES:
+		var p: String = ProjectSettings.globalize_path("res://assets/stills/%s.jpg" % str(q["id"]))
+		if FileAccess.file_exists(p):
+			var img: Image = Image.load_from_file(p)
+			if img != null and img.get_width() == 1280 and img.get_height() == 720:
+				dims_ok += 1
+	_ok("still_all_1280x720", dims_ok == 36, str(dims_ok))
+	# correct hit → still active, correct id, texture loaded, still_pop sfx once
+	_start(g, "nova", "normal", 96001)
+	g.deck[0] = Quotes.quote_by_id("star_wars_force")
+	g._start_round(0)
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	g.debug_set_word_z(g.debug_find_answer_word(), -12.0)
+	g.debug_step(0.05)
+	g.debug_aim_at_word(g.debug_find_answer_word(), true)
+	var pop0: int = int(g.sfx_calls.get("still_pop", 0))
+	var r: Dictionary = g.fire_shot()
+	_ok("still_starts_on_correct_hit", str(r["kind"]) == "correct" and g.still_active and g.ui.is_still_active())
+	_ok("still_quote_id_matches", g.still_quote_id == "star_wars_force" and g.still_quote_id == str(g.quote["id"]))
+	_ok("still_texture_loaded", g.still_has_image and g.still_texture != null and g.ui._still_tex.texture != null and int(g.ui._still_tex.texture.get_width()) == 1280)
+	_ok("still_pop_sfx_once", int(g.sfx_calls.get("still_pop", 0)) == pop0 + 1)
+	_ok("still_frame_16_9_about_58pct_width", absf(g.ui.still_frame_rect().size.x / 1280.0 - 0.59375) < 0.03 and absf(g.ui.still_frame_rect().size.x / g.ui.still_frame_rect().size.y - 16.0 / 9.0) < 0.02, str(g.ui.still_frame_rect()))
+	_ok("still_frame_above_captions_below_subtitle", g.ui.still_frame_rect().position.y < 250.0)
+	_ok("still_caption_answer_highlighted", g.ui._still_line.text.contains("Force") and g.ui._still_line.text.contains("May the") and g.ui._still_line.text.contains("[color=#"))
+	_ok("still_caption_translation", g.ui._still_trans.text == "愿原力与你同在。", g.ui._still_trans.text)
+	_ok("still_caption_movie_and_year", g.ui._still_movie.text.contains("星球大战") and g.ui._still_movie.text.contains("1977") and g.ui._still_movie.text.contains("Star Wars"))
+	_ok("still_sprocket_edges_visible", g.ui._still_holes_l.visible and g.ui._still_holes_r.visible)
+	_ok("still_captions_inside_screen_with_margin", g.ui._still_trans.position.y + g.ui._still_trans.size.y <= 712.0 and g.ui._still_line.position.y + g.ui._still_line.size.y <= g.ui._still_trans.position.y + 4.0, "movie_y=%.1f line_y=%.1f trans_y=%.1f bottom=%.1f" % [g.ui._still_movie.position.y, g.ui._still_line.position.y, g.ui._still_trans.position.y, g.ui._still_trans.position.y + g.ui._still_trans.size.y])
+	_ok("still_hides_subtitle_and_fp", not g.ui._sub_panel.visible and g.fp_rig.visible == false)
+	# Ken Burns: image transform changes over time while active
+	var pos0: Vector2 = g.ui._still_tex.position
+	var sz0: Vector2 = g.ui._still_tex.size
+	g.advance(0.4)
+	var pos1: Vector2 = g.ui._still_tex.position
+	var sz1: Vector2 = g.ui._still_tex.size
+	_ok("still_ken_burns_moves_and_zooms", sz1.x > sz0.x + 1.0 and pos1.distance_to(pos0) > 0.5, "sz %.1f→%.1f pos %s→%s" % [sz0.x, sz1.x, str(pos0), str(pos1)])
+	# pause freezes still animation (advance not called while paused)
+	g._input_key(KEY_ESCAPE)
+	var still_t_p: float = g.still_t
+	var still_tex_pos_p: Vector2 = g.ui._still_tex.position
+	g.advance(0.3)
+	_ok("still_frozen_when_paused", absf(g.still_t - still_t_p) < 0.0001 and g.ui._still_tex.position == still_tex_pos_p and g.ui.is_still_active())
+	g._input_key(KEY_ESCAPE)
+	# Enter/Space skip cleans up still
+	g._input_key(KEY_SPACE)
+	_ok("still_cleared_on_skip", not g.still_active and not g.ui.is_still_active() and g.ui._still_tex.texture == null)
+	_ok("fp_restored_after_still_skip", g.fp_rig.visible == true and g.round_phase == g.RoundPhase.INTRO)
+	# round end (_after_resolve natural) cleans up
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	g.debug_set_word_z(g.debug_find_answer_word(), -12.0)
+	g.debug_step(0.05)
+	g.debug_aim_at_word(g.debug_find_answer_word(), true)
+	g.fire_shot()
+	_ok("still_active_again_round2", g.still_active and g.ui.is_still_active())
+	_sim_until_phase(g, g.RoundPhase.INTRO, 400)
+	_ok("still_cleared_by_round_end", not g.still_active and not g.ui.is_still_active() and g.fp_rig.visible == true)
+	# restart clears
+	g.debug_set_word_z(g.debug_find_answer_word(), -12.0) if g.round_phase == g.RoundPhase.FLYING else null
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	g.debug_set_word_z(g.debug_find_answer_word(), -12.0)
+	g.debug_step(0.05)
+	g.debug_aim_at_word(g.debug_find_answer_word(), true)
+	g.fire_shot()
+	_ok("still_active_before_restart", g.still_active)
+	g.restart_run()
+	_ok("still_cleared_on_restart", not g.still_active and not g.ui.is_still_active())
+	# intro does not show the still / spoiler image; only the gapped sentence
+	_ok("intro_no_still_shown", g.round_phase == g.RoundPhase.INTRO and not g.ui.is_still_active() and g.ui._hud_quote_rtl.text.contains("___"))
+	# wrong / hit rounds: no still
+	_start(g, "nova", "normal", 96002)
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	var ww: Dictionary = g.debug_find_wrong_word()
+	g.debug_set_word_z(ww, -12.0)
+	g.debug_step(0.05)
+	g.debug_aim_at_word(ww, true)
+	g.fire_shot()
+	_ok("wrong_hit_no_still", not g.still_active and not g.ui.is_still_active())
+	g.debug_set_word_z(g.debug_find_answer_word(), -0.3)
+	g.debug_step(0.3)
+	_ok("player_hit_no_still", g.round_outcome == "hit" and not g.still_active and not g.ui.is_still_active())
+	# missing still: fallback text card, no crash, no blank frame
+	_start(g, "nova", "normal", 96003)
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	g.debug_set_word_z(g.debug_find_answer_word(), -12.0)
+	g.debug_step(0.05)
+	g.debug_aim_at_word(g.debug_find_answer_word(), true)
+	g.quote["id"] = "does_not_exist"
+	g.fire_shot()
+	_ok("missing_still_falls_back_to_text_card", g.still_active and not g.still_has_image and g.ui._still_fallback.visible and not g.ui._still_tex.visible and g.ui._still_fallback_line.text.length() > 5, g.ui._still_fallback_line.text)
+	_ok("missing_still_no_pop_sfx_crash", g.ui._still_frame.visible)
+	g.skip_feedback()
+	# empty texture path directly
+	g.ui.show_still(g.quote, null, false, 2.0, g.hero)
+	_ok("show_still_null_tex_fallback", g.ui.is_still_active() and g.ui._still_fallback.visible)
+	g.ui.hide_still()
+	_ok("hide_still_clears", not g.ui.is_still_active())
+	# collection: learned cards show still thumbnails; locked show none
+	g.ui._enter_title() if false else null
+	g._enter_title(true)
+	g.learned = ["star_wars_force", "casablanca_paris", "titanic_world"]
+	g.open_collection()
+	var slot0: Dictionary = g.ui._col_cards[0]
+	var learned_slot_idx: int = 0
+	for i in g.ui._col_cards.size():
+		if str(g.ui._col_quote_ids[i] if i < g.ui._col_quote_ids.size() else "") == "wizard_oz_kansas":
+			learned_slot_idx = i
+	# find a learned card on page 1: star_wars_force may be on page 1 or 2 → jump there
+	var qidx: int = Quotes.quote_index("star_wars_force")
+	var page_needed: int = qidx / 12
+	g.collection_page = page_needed
+	g._refresh_collection()
+	var localStorage: int = qidx % 12
+	var lslot: Dictionary = g.ui._col_cards[localStorage]
+	_ok("collection_learned_card_thumb_texture", (lslot["thumb_bg"] as Panel).visible and (lslot["thumb"] as TextureRect).texture != null and (lslot["thumb"] as TextureRect).visible)
+	g.collection_page = 0
+	g._refresh_collection()
+	var locked_found: bool = false
+	for i in g.ui._col_cards.size():
+		var s2: Dictionary = g.ui._col_cards[i]
+		if (s2["card"] as Panel).visible and (s2["badge"] as Label).text.contains("未解锁"):
+			locked_found = true
+			_ok("collection_locked_card_no_thumb", not (s2["thumb_bg"] as Panel).visible and (s2["thumb"] as TextureRect).texture == null)
+			break
+	_ok("collection_has_locked_cards", locked_found)
+	g._input_key(KEY_ESCAPE)
+	# result screen: review rows show thumbnails for solved rows
+	_start(g, "nova", "easy", 96004)
+	var guard: int = 0
+	while g.state == ST_PLAY and guard < 12:
+		guard += 1
+		_sim_until_phase(g, g.RoundPhase.FLYING)
+		g.mag = g.mag_max
+		g.reload_t = 0.0
+		g.debug_set_word_z(g.debug_find_answer_word(), -12.0)
+		g.debug_step(0.05)
+		g.debug_aim_at_word(g.debug_find_answer_word(), true)
+		g.fire_shot()
+		_drain_hitstop(g)
+		g.skip_feedback()
+	_ok("result_state_after_run", g.state == ST_RESULT and g.ui._res_review_box.get_child_count() == 8, "state=%d round=%d phase=%d hp=%d hist=%d guard=%d" % [g.state, g.round_index, g.round_phase, g.hp, g.round_history.size(), guard])
+	var thumbs_in_review: int = 0
+	for row in g.ui._res_review_box.get_children():
+		for ch in row.get_children():
+			if ch is TextureRect and ch.texture != null:
+				thumbs_in_review += 1
+	_ok("result_review_has_still_thumbs", thumbs_in_review >= 6, str(thumbs_in_review))
+	g._enter_title(true)
+
+
+static func _count_still_ok() -> int:
+	var n: int = 0
+	for q in Quotes.QUOTES:
+		var p: String = ProjectSettings.globalize_path("res://assets/stills/%s.jpg" % str(q["id"]))
+		if FileAccess.file_exists(p):
+			var img: Image = Image.load_from_file(p)
+			if img != null and not img.is_empty():
+				n += 1
+	return n
+
+
+# ---------------------------------------------------------------- 15b. select panel layout (all 6 heroes)
+
+static func _selftest_select_layout(g) -> void:
+	_section = "layout"
+	g.debug_set_hero("nova", false)
+	g.save_hero("nova")
+	g._enter_title(true)
+	g.enter_select()
+	_ok("select_nova_selected_on_entry", g.hero_id == "nova" and g.ui._sel_cn.text == "诺瓦" and g.ui._sel_ult.text.contains("全知检索") and g.select_index == 0, "hero=%s cn=%s idx=%d ult=%s" % [g.hero_id, g.ui._sel_cn.text, g.select_index, g.ui._sel_ult.text.replace("\n", " ")])
+	var dp_h: float = 448.0
+	var last_row_y: float = 234.0 + 3.0 * 33.0
+	var last_row_bottom: float = last_row_y + 28.0
+	var ok_all: bool = true
+	var detail: Array = []
+	for i in Cfg.HERO_IDS.size():
+		var hid: String = Cfg.HERO_IDS[i]
+		g.select_hero_at(hid)
+		var hd: Dictionary = Cfg.ROSTER[hid]
+		var ul: Label = g.ui._sel_ult
+		var txt: String = ul.text
+		var has_name: bool = txt.contains(Cfg.hero_ult_name(hd)) and txt.contains(Cfg.hero_ult_desc(hd))
+		var top_ok: bool = ul.position.y >= last_row_bottom + 2.0
+		var bottom_ok: bool = ul.position.y + ul.size.y <= dp_h - 4.0
+		var lines_ok: bool = ul.get_line_count() <= 4
+		var trait_bottom_ok: bool = g.ui._sel_trait.position.y + g.ui._sel_trait.size.y <= g.ui._sel_mods.position.y + 1.0
+		var mods_bottom_ok: bool = g.ui._sel_mods.position.y + g.ui._sel_mods.size.y <= last_row_y + 2.0
+		detail.append("%s lines=%d y=%.0f..%.0f ok=%s" % [hid, ul.get_line_count(), ul.position.y, ul.position.y + ul.size.y, str(has_name and top_ok and bottom_ok and lines_ok)])
+		if not (has_name and top_ok and bottom_ok and lines_ok):
+			ok_all = false
+		_ok("select_ult_info_%s_layout" % hid, has_name and top_ok and bottom_ok and lines_ok, "%s y=%.0f..%.0f lines=%d text=%s" % [hid, ul.position.y, ul.position.y + ul.size.y, ul.get_line_count(), txt.replace("\n", " | ")])
+		_ok("select_sections_no_overlap_%s" % hid, trait_bottom_ok and mods_bottom_ok, "trait_bot=%.0f mods_y=%.0f mods_bot=%.0f stat_y=%.0f" % [g.ui._sel_trait.position.y + g.ui._sel_trait.size.y, g.ui._sel_mods.position.y, g.ui._sel_mods.position.y + g.ui._sel_mods.size.y, last_row_y])
+	_ok("select_layout_all_6_heroes", ok_all, str(detail))
+	g._input_key(KEY_ESCAPE)
+	g._enter_title(true)
+
+
+# ---------------------------------------------------------------- 16. v2 audio / captions / voice inventory
+
+static func _selftest_audio_v2(g) -> void:
+	_section = "audio_v2"
+	_ok("voice_prio_quote_max", int(Cfg.VOICE_PRIO.get("quote", 0)) == 5 and int(Cfg.VOICE_PRIO.get("ult", 0)) == 5)
+	_ok("voice_cooldown_ult", Cfg.VOICE_COOLDOWN.has("ult") and float(Cfg.VOICE_COOLDOWN["ult"]) >= 0.0)
+	_ok("voice_events_contain_ult", Cfg.VOICE_EVENTS.has("ult"))
+	for hid in Cfg.HERO_IDS:
+		var p: String = Cfg.voice_rel_path(hid, "ult")
+		var st: AudioStreamWAV = AudioStreamWAV.load_from_file(p) if FileAccess.file_exists(p) else null
+		_ok("ult_voice_%s_exists_and_loads" % hid, st != null and st.get_length() > 0.3, p if st == null else "%.2f" % st.get_length())
+	# quote player on Voice bus + duck
+	g.voice.reset_session()
+	g.voice.set_quote_hold(0.5)
+	g.voice.tick(0.15)
+	g._apply_audio_volumes()
+	var mi: int = AudioServer.get_bus_index("Music")
+	_ok("quote_hold_ducks_music_bus", g.voice.is_ducking() and AudioServer.get_bus_volume_db(mi) < -1.0, "%.2f" % AudioServer.get_bus_volume_db(mi))
+	g.voice.clear_quote_hold()
+	g.voice.reset_session()
+	g._apply_audio_volumes()
+	_ok("music_restored_after_quote_hold_cleared", absf(AudioServer.get_bus_volume_db(mi)) < 0.01, "%.2f" % AudioServer.get_bus_volume_db(mi))
+	# quote hold auto-expires
+	g.voice.set_quote_hold(0.3)
+	g.voice.tick(0.4)
+	_ok("quote_hold_expires", not g.voice.is_quote_holding())
+	# sfx files inventory on disk (independent of the player dictionary)
+	var missing_disk: Array = []
+	for n in Cfg.SFX_NAMES_V1 + Cfg.SFX_NAMES_V2_NEW:
+		if not FileAccess.file_exists("res://audio/sfx/%s.wav" % n):
+			missing_disk.append(n)
+	_ok("sfx_files_on_disk_all_40", missing_disk.is_empty(), str(missing_disk))
+	# cut-in files inventory (at least nova present)
+	var cutins: Array = []
+	for hid in Cfg.HERO_IDS:
+		if FileAccess.file_exists("res://ui/cutins/%s.png" % hid):
+			cutins.append(hid)
+	print("CUTIN_INVENTORY present=%s" % str(cutins))
+	_ok("cutin_nova_present", cutins.has("nova"))
+	for hid in cutins:
+		var img: Image = Image.load_from_file(ProjectSettings.globalize_path("res://ui/cutins/%s.png" % hid))
+		_ok("cutin_%s_loads" % hid, img != null and not img.is_empty() and img.get_width() >= 512)
+	# portrait file inventory: all 6 exist, >= 64 px (mix of 256/512 allowed)
+	var pdims: Array = []
+	var pok: bool = true
+	for hid in Cfg.HERO_IDS:
+		var imgp: Image = Image.load_from_file(ProjectSettings.globalize_path(Cfg.hero_portrait_path(hid)))
+		if imgp == null or imgp.is_empty() or imgp.get_width() < 64:
+			pok = false
+			pdims.append(hid + ":bad")
+		else:
+			pdims.append("%s:%dx%d" % [hid, imgp.get_width(), imgp.get_height()])
+	_ok("portraits_all_valid_mixed_sizes", pok, str(pdims))

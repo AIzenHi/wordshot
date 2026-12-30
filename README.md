@@ -361,3 +361,201 @@ SHOTS RESULT: PASS
 4. 语音面板与字幕开关键；继续打磨 BGM 编曲层次。
 5. 为选角娘做中英双语台词朗读（在念题时用 TTS 声线读英文句子），并给每回合加上「电影原声」氛围音。
 6. 打包 Windows 可执行文件（export preset + rcedit 图标），或保留 `开始游戏.cmd` 作为免安装便携版。
+
+
+---
+
+# M2 / v2 更新（2026-12-29）：第一人称 · 打击感 · 六人大招 · 电影时刻 · 台词配音优先
+
+> 本段为 v2 增量说明，与上文 v1 章节冲突处以本段为准（v1 原文保留作历史记录）。
+> v2 只改程序侧：`scripts/**`（新增 `first_person_rig.gd`）、`shaders/ult_filter.gdshader`、`shots/**`、`logs/selftest.log`、`logs/shot_run.log`、本 README；`main.tscn` / `project.godot` 未改。
+> v2 资源：音频（`audio/sfx/*` 40 条、`audio/voice/{hero}/ult.wav` 6 条、`audio/voice/quotes/{hero}/*.wav` 6×36 可选角色版、BGM 重编）、美术（`assets/heroes/*.glb`、`ui/portraits/*.png` Max 512、`ui/cutins/{hero}.png`）、剧照（`assets/stills/{quote_id}.jpg` 36 张）。程序在所有资源缺失时均有回退，不崩。
+
+## 10.1 操作（v2）
+
+| 输入 | 作用 |
+|---|---|
+| 鼠标移动 | 瞄准（视角平滑跟随；范围 ±32° 水平 / ±20° 垂直；灵敏度 `MOUSE_SENS=0.0030`）。准星悬停到单词 → 单词金色高亮 + 准星角括号锁定框 |
+| 鼠标左键 | FLYING 阶段开火（射线取相机**真实**前向 `-camera.global_transform.basis.z`）。RESOLVED 阶段**不再**跳过/打断台词朗读 |
+| `F` / 鼠标右键 | 释放当前角色大招（能量 100%，仅 PLAY + FLYING；`ult_ready` 满能量提示） |
+| `R` | 主动换弹（三连音 `reload_out → reload_in → reload_rack` + 换弹动画；volt 大招期间无需换弹） |
+| `Enter` / 空格 | 标题开始；选角确认；RESOLVED 跳过（会停止台词朗读并清理剧照/字幕再进入下一回合）；暂停继续；结算再来一局 |
+| `Esc` | PLAY 中暂停（冻结单词、大招计时、剧照动画；不产生任何计时泄漏）；暂停中再按 = 继续；选角取消；图鉴返回；结算返回标题 |
+| `A`/`D`/`←`/`→`、`C`、`G`、图鉴内 `F`、暂停菜单 `R`/`Q` | 同 v1 |
+
+**相机修正（修复「鼠标/枪和射线指向相反」）**：Godot 相机绕 Y 正角向左转，而 `Cfg.aim_dir()` 的 `+yaw` 指向右，v1 的 `camera.rotation = Vector3(cam_pitch + kick, cam_yaw, 0)` 用反了符号。v2 改为 `camera.rotation = Vector3(cam_pitch + kick*0.035, -cam_yaw, roll)`，开火射线直接取相机真实前向（含 `HIT_TOLERANCE=0.06 m` 容差），`aim_dir/aim_angles` 的数学符号不变（+yaw 右、+pitch 上）。selftest 用 9 组 yaw/pitch 断言 `-camera.basis.z · aim_dir ≈ 1`，并断言 `aim_move(+x)` 后相机前向 x 为正。
+
+## 10.2 第一人称（`scripts/first_person_rig.gd`）
+
+- 对局中**不再显示全身 muse 模型**（`muse_rig.visible=false`）；标题 / 选角台 / 结算仍显示全身 3D 立绘。
+- 相机子节点 `FirstPersonRig`（`Node3D`，全程序化几何体 + StandardMaterial3D，无新 GLB）：右下角**手臂 + 手套 + 专属涂装枪**（左手托枪、右手握把，手套/袖口/枪身/发光条随角色 `color/accent` 重着色）。
+  - nova：橙白青能量手枪（能量轨、能量线圈、数据芯片）；mira：薄荷猫爪弹射枪（猫耳、肉垫、爪环）；blaze：红焰爆能枪（三片火焰鳍、扩口焰口）；luna：紫金星月枪（月牙+星、银线）；volt：金蓝电弧枪（三重电弧线圈、闪电纹、电池包）；echo：绿声波枪（声波环、喇叭口、麦克风栅）。
+- 动画全程序驱动：待机呼吸浮动、瞄准摆动滞后（`aim_yaw/aim_pitch` 带动枪身倾斜）、开火后坐力弹簧 `fire(recoil)` + 枪口星形加色闪光/点光 + 烟圈 + 抛壳（小弹壳弧线飞出落地消失）+ 相机 FOV 脉冲；换弹 `reload(dur)`：枪下沉+侧倾 → 弹匣滑出/装回 → 拉栓 → 回位（时序随 `dur` 缩放：mira 0.6 s、普通 1.0 s，mira 大招 0.15 s）；`set_ult_active(true)` 发光条/枪口光改角色色强化；`show_ult_cast(hero, dur)` 举枪转枪姿态；`flash_hit(kind)` 命中时枪口脉冲环 + 轻微下震。
+- 公开接口（selftest 使用）：`setup(camera, hero)`、`set_hero(hero)`、`update(dt, aim_yaw, aim_pitch, state_info)`、`fire(recoil)`、`reload(dur)`、`set_ult_active(on)`、`show_ult_cast(hero, dur)`、`flash_hit(kind)`、属性 `visible`；`gun_root` 现指向 `fp_rig.gun`。
+- HUD 常驻当前角色头像（左下角色卡 60px 头像 + 名称/称号；大图见 `ui/portraits/{id}.png`）。selftest 断言 `fp_rig` 为 camera 子节点、对局可见、`muse_rig` 隐藏、接口调用有状态变化、6 角色枪身材质色互不相同。
+
+## 10.3 打击感与动效
+
+- **开火**：枪口闪光/光晕/烟圈、抛壳、后坐力（枪身后坐+上跳+回弹弹簧、相机 kick + FOV 冲击）、**加粗渐变激光弹道**（角色色，从枪口到命中点，双层加法光束 `ShotTracer` + `ShotTracerGlow`，volt 大招时变金色电弧）、开火音 `shot_{hero}`（缺失回退 `shot`）、屏幕微震。
+- **命中正确词**：
+  - **顿帧** `hitstop_t = 0.07 s`（70 ms，真实时间计时）：期间**冻结全部游戏逻辑推进**（单词位移、阶段计时、回合推进不走），但飘字 / 碎片 / 粒子 / 相机 kick 仍按真实时间动画。
+  - FOV 冲击脉冲（+`FOV_PULSE*1.6` 后回落）、镜头微震+微滚、准星 **X 命中标记**（正确=青 / PERFECT=金 / 错误·被撞=红，0.18 s）、屏幕空间飘字（`+150` / `PERFECT!` / `COMBO ×n` 跟随命中点向上飘散渐隐）、冲击波环（`ShockRing`）、单词炸成**带字 3D 碎片**（`Label3D` 字母向各方向飞散+旋转+缩小+淡出）、角色色火花粒子、命中白闪 `hit_flash` 短闪。
+  - PERFECT 命中触发 **0.25× 子弹时间 0.3 s**（用自管 `time_scale_mul` 倍率缩放游戏逻辑 dt，真实时间计时；**不改 `Engine.time_scale`**，避免影响物理/暂停/退出；暂停/重开/退出恢复 1.0，selftest 结尾断言 `Engine.time_scale == 1.0` 且 `time_scale_mul == 1.0`）。
+- **错词**：`wrong_buzz`（缺失回退 `wrong`）+ 红色 X、屏幕边缘红闪、COMBO 清零动效（COMBO 药丸抖动变红）、`−25` toast、红/橙碎片。
+- **被撞**：红晕暗角（`HurtVignette`）+ 红闪 + 屏幕抖动 + 短顿帧 + `damage`/`hit_impact`；有护盾时蓝色护盾碎环（`shield_break` + 准星蓝环扩散/碎片）+ 扣护盾不扣血。
+- **换弹**：`reload_out → reload_in → reload_rack` 三连音按进度 0% / 55% / 86% 分布（缺失回退 `reload`）+ 换弹动画 + HUD 弹匣条；换弹时长按 hero 被动与大招倍率动态（`reload_time_current()`）。
+- **连击升级**：`combo_up`（缺失回退 `combo`）+ COMBO 数字弹跳；满能量 `ult_ready` + 能量卡金色闪烁 + `READY` 提示。
+- 所有临时节点（飘字 / 碎片 / 冲击环 / 爆点 / 弹壳 / 烟圈）在寿命到期、换回合、重开、回标题时 `free()` 回收；`--selftest` 无 `ObjectDB leaked` / 孤儿节点告警。
+
+## 10.4 六个大招（能量 0–100）
+
+能量规则：每次**正确命中**（correct 或 perfect）+25（上限 100）；满 100 才能释放（`F` 或鼠标右键，仅 `PLAY + FLYING`，非顿帧、非施放锁）；释放后清零并进入 `ULT_CAST_LOCK = 0.6 s` 施放锁（游戏逻辑时间；期间不能再次释放）；换弹中也可释放（会取消换弹并补满对应弹匣）；能量在 RESOLVED / 回合切换间保留；`start_run` / 回标题清零；暂停冻结大招计时与施放锁。每局约 2 次（8 回合 × +25 = 200）。数值常量在 `game_config.gd`（`ULT_*`），`ROSTER` 每人均含 `ult_name/ult_desc/ult_dur`（选角台详情面板显示技能名/时长/说明）。
+
+| 角色 | 大招名 | 时长 | 效果（v2 实现值） |
+|---|---|---|---|
+| nova | 全知检索 | 6 s | 所有飞行词速度 ×0.60；正确词显示**金色锁定框**（`locked` 标志，边框金色脉动）；弹匣立即补满并取消换弹。 |
+| mira | 猫步连闪 | 8 s | 立即 +2 护盾（本次开局的 `shield_max` 永久 +2，护盾值补 +2 不超过上限；同一局重复释放不再叠加上限）；弹匣补满；8 s 内换弹时间 ×0.25（0.6→0.15 s、1.0→0.25 s、0.85→0.2125 s）。 |
+| blaze | 烈焰爆裂 | 瞬发（本回合） | 立即焚尽本回合所有仍在飞的干扰词（正确词继续飞）；本回合得分 ×1.5。计分公式 `int(round(raw × hero.score_mul × 1.5))`，`raw = 100 + (perfect?40:0) + 10×combo`；例：blaze PERFECT combo0 → `round(140×1.25×1.5)=round(262.5)=263`，PERFECT combo4 → `round(180×1.875)=338`，SUCCESS combo0 → `round(100×1.875)=188`。 |
+| luna | 星月时停 | 8 s | 所有单词速度 ×0.15（与 luna 被动 `slow_mul=0.86` 叠乘）；生效期间全屏**星空滤镜**（`shaders/ult_filter.gdshader`：漂浮星点+紫霞带+边缘暗角，SwiftShader 可渲染）。 |
+| volt | 超频速射 | 8 s | 不耗弹药、无需换弹（弹匣数不减、打空也不触发换弹、始终可开火、手动换弹被忽略）；弹道变**金色电弧**（`ult_bolt_gold`，HUD 弹匣显示 `∞/9`）；枪/粒子金色强化。 |
+| echo | 声波冲击 | 4 s | 所有飞行词 `z = max(z − 10, SPAWN_Z=-30)`；4 s 内速度 ×0.6；本局 hp +2（≤ hp_max）；+1 护盾（`shield_max` +1，护盾值 +1 不超过上限）。 |
+
+- 速度倍率叠加：`v = (4.2 + 0.45×round) × diff_speed × hero.slow_mul × ult_slow_mul`；`_apply_ult_speed()` 在大招开始/结束时即时重算（`word["speed"] = base_speed × ult_slow_mul`）。大招计时器只在游戏逻辑时间推进（顿帧/暂停不流逝，子弹时间用缩放后的 dt）。
+- 大招演出：全屏 Cut-in `ui/cutins/{id}.png`（无图时回退：头像放大 + 角色色块）从右侧滑入 + 过冲回弹 + 左侧滑出淡出、径向速度线、角色色扫色条、大字技能名 + 台词字幕、专属 `ult_{hero}` 音效（4 个音由音频 worker 产出）+ `ult` 语音（`VOICE_LINES[hero]["ult"]`，Voice 总线；字幕条同显）+ 角色色粒子 + 持续状态滤镜（nova 金锁定框 / luna 星空 / volt 金弹道 / mira 换弹飞快 / blaze 火焰粒子 / echo 声波环）。HUD 左下大招卡显示能量槽 / 满能量 READY / 发动中剩余时间条。
+- 清理：暂停仅冻结；`restart_run` / `quit_to_title` / `_finish_run` 清空能量、激活态、计时器、cut-in、滤镜、枪光、`time_scale`。
+- 全自动 bot 通关路径**不释放大招**（与 v1 期望一致：nova 1400、blaze 1752）；另有直接调用 `use_ult()` 的单元断言逐人覆盖全部效果。
+
+## 10.5 台词配音（修复「成功时几乎听不到配音」）
+
+- 命中正确词**同一帧**（进入 RESOLVED 时）立即播放所选角色的英文整句朗读：优先 `res://audio/voice/quotes/{hero}/{quote_id}.wav`（`FileAccess.file_exists` 且 `Cfg.QUOTE_VOICE_FALLBACK[hero]` 不为 true），否则通用 `res://audio/voice/quotes/{quote_id}.wav`；走 `Voice` 总线（BGM duck 整段台词）。`quote_player` 为独立 `AudioStreamPlayer` 但同一 `Voice` 总线。
+- **优先级**：台词最高（`VOICE_PRIO["quote"]=5`）。`voice_mgr.set_quote_hold(dur)` 在台词期间持有麦克风：任何中文角色事件（`correct/perfect/wrong/hit/round_start`）被丢弃（`stats_blocked_quote` 计数），不会打断/停止台词；台词播放期间 Voice 总线上只有台词在响。
+- **完整播完**：`phase_dur = max(原反馈时长 1.8 s, quote_len + 0.3 s)`，`phase_t` 从播放起点计；**鼠标左键不再跳过/停止朗读**（RESOLVED 期间左键无效果）；只有 `Enter` / 空格 可跳过（跳到 `_after_resolve()` 并停台词、清字幕/剧照/锁）。同一句重复命中每次都播（去掉 v1 `_quote_played_once` 限制）；去掉 0.55 s 延迟与先播中文 correct/perfect 反应。
+- 字幕：命中后字幕显示 `原声台词 QUOTE` + 完整英文台词（`line.replace("___", answer)`）；剧照时刻同时显示完整英文句（答案高亮角色色）+ 中文翻译。
+- 回退：`QUOTE_VOICE_FALLBACK` 常量（`game_config.gd`，默认 `{}`；6 声线 probe 全部 ok、无需 fallback）或角色文件缺失/解码失败 → 自动用通用版，不报错。当前快照（P2 集成）：通用 36/36 在盘，6 角色目录各 36 条共 **216 条角色版全部在盘**（`hero_quote_voices=216`），6 角色实际命中选择角色版路径；selftest 的 `hero_{id}_quote_path_is_hero_voice` 按实际文件判定并断言为角色版路径。
+
+## 10.6 电影剧照「电影时刻」
+
+- 正确命中（correct / PERFECT）进入 RESOLVED 后显示 `res://assets/stills/{quote_id}.jpg`：16:9 画框 760×427.5（约屏宽 59%，居中偏上 y=168，不挡大字幕/翻译/字幕条）；**Ken Burns** 缓推（1.06→1.16 缓慢放大 + 轻微平移）；左右**胶片齿孔**边条 + 上下黑色遮幅 + 暖色 Grade/Vignette；入场白闪→缩放弹入（1.12→1.0）+ `still_pop` 音效（缺失回退 `ui_confirm`，每回合一次）；画框下方：`《电影中文名》 Movie EN · Year`、完整英文台词（打中的答案词用角色色高亮）、中文翻译。
+- 用 `Image.load_from_file` + `ImageTexture.create_from_image` 运行时加载（与 v1 头像同一套，无编辑器导入依赖；SwiftShader 正常）。
+- 缺失剧照：优雅回退 v1 文字卡（画框内显示整句英文 + 角色色边框，不显示空白框、不报错、不播 still_pop）。`Cfg.STILL_MODE` 可总开关。
+- 生命周期：暂停冻结（`advance` 不被调用 + Control `PROCESS_MODE_PAUSABLE`）；Enter/空格 skip、回合自然结束、`_after_resolve`、重开、回标题、结算、`clear_transient` 全部清理；intro/FLYING HUD 只显示挖空句子，不剧透图像。
+- 图鉴：已学会卡片显示 16:9 剧照缩略图（96×54，卡片左侧；右侧为高亮句+翻译），未学会不显示图（`???` + 未解锁）；剧照缺失时缩略图位置显示「无剧照」文字占位；4×3 分页、翻页、`F` 已学会筛选、`Esc` 返回保持可用，1280×720 不溢出。
+- 结算 RESULT 台词回顾每行左侧加 88×50 剧照缩略图（未答对/缺失显示占位）。
+- 版权：剧照版权归原影片方所有，仅用于本地个人学习/游玩展示，不再分发、不上传公网（来源记录见 `assets/stills/SOURCES.md`）。
+
+## 10.7 音效 / 语音清单（程序侧加载，v2）
+
+- `_setup_audio` 加载 `SFX_BASE_VOLUME_DB` 中全部 **40** 条（v1 既有 14 + v2 新 26）：`shot, hit_correct, wrong, damage, reload, round_start, combo, perfect, record, ui_move, ui_confirm, game_over, shield_break, word_whoosh` + `shot_nova, shot_mira, shot_blaze, shot_luna, shot_volt, shot_echo, hitmarker, hitmarker_crit, wrong_buzz, hit_impact, reload_out, reload_in, reload_rack, combo_up, ult_ready, ult_nova, ult_mira, ult_blaze, ult_luna, ult_volt, ult_echo, still_pop, unlock, countdown_tick, freeze_in, freeze_out`。v2 新名在文件缺失时 `play_sfx_alt()` 自动回退旧音（并如实记入 `sfx_calls`）；加载失败只打印 `missing_sfx` 不报错。
+- 语音：`VOICE_EVENTS` 9 个（新增 `ult`），6×9=54 条 `audio/voice/{hero}/*.wav`；`VOICE_PRIO` 新增 `ult=5, quote=5`；`VOICE_COOLDOWN["ult"]=0.5`；`VOICE_LINES[hero]["ult"]` 与 `tools/audio/voice_bank.json` 一致（nova「全知检索，答案已锁定！」/ mira「猫步连闪，护盾展开喵！」/ blaze「烈焰爆裂，燃尽杂音！」/ luna「星月时停，时间慢下来吧。」/ volt「超频速射，火力全开！」/ echo「声波冲击，退后！」）。
+- BGM 3 首 OGG 文件名不变（由 `tools/audio/synth_bgm.py` 重编）。
+
+## 10.8 selftest（v2：`logs/selftest.log`，headless + Dummy 音频驱动）
+
+```
+AUDIO_SELFCHECK driver=Dummy bgm_streams=3 sfx=40/40 voices_ready=54 quote_voices=36 hero_quote_voices=216 cutins=6 stills=36 bus=4 missing_sfx=[]
+SELFTEST SUMMARY: PASS=757 FAIL=0
+SELFTEST RESULT: PASS
+BOT SUMMARY: nova:OK score=1400 ... blaze:OK score=1752 ... (6 人全对全 PERFECT，bot 不放 ult)
+```
+
+- 退出码 0；日志中 `SCRIPT ERROR` / `ERROR` / `WARNING` / `ObjectDB leaked` 均为 0。
+- 断言总数 757（v1 343 条中冲突项按新设计更新 + 新增；P2 集成追加 6 角色×角色版台词路径、选角面板 6 人布局与遮挡、剧照遮字幕/隐藏枪、Cut-in 与字幕条不重叠等断言）。新增分组：`camera`（相机 yaw 取反、9 组相机真实前向·aim_dir 点积≈1、aim_move 符号、±32°/±20° 极限、MOUSE_SENS、fire_shot 走相机真实前向命中/空枪、最外列 x=±3.84 在 6.5 m 内可瞄、悬停高亮）、`fp`（first_person_rig 节点/接口/后坐力/闪光/抛壳/换弹弹匣滑出/举枪/命中环/瞄准摆动/6 角色配色与装饰/对局可见+muse 隐藏+标题选角恢复）、`feel`（顿帧冻结 word.z 与 phase_t 且到期恢复、FOV 脉冲回落、hitmarker/floater/碎片生成与回收、子弹时间 0.25× 真实 0.3 s 恢复且 `Engine.time_scale==1.0`、错词 buzz+红闪+COMBO 断裂、被撞红晕+顿帧、护盾碎蓝环、换弹三连音+动画时长、连击音效、角色专属枪声与角色色弹道）、`quote_voice`（命中同帧开播、角色版优先否则通用、时长=流长、`phase_dur ≥ quote_len+0.3`、左键不跳过不停播、中文 correct/perfect 被挡、Enter/空格跳过并停播、重复命中仍播、缺失/回退标记走通用、36 通用文件逐条在盘、6 角色目录 0–36 计数）、`ult`（能量 +25/上限 100/未满无效/满清零/0.6 s 施放锁/暂停冻结/重开回标题清空/右键与 F 释放、6 人大招数值逐项与到期恢复、blaze ×1.5 取整、mira 上限规则、echo 回退 clamp、volt 不耗弹/金弹道、HUD 满能量提示、Cut-in 与滤镜状态）、`still`（36 张 1280×720 全可加载、命中即显示+quote_id+纹理+still_pop 一次、画框 16:9≈59%、Ken Burns 变化、暂停冻结、skip/回合结束/重开清理、intro 不显示、缺失回退文字卡、图鉴 learned 缩略图/未解锁无图、结算回顾缩略图、剧照期间隐藏字幕条与第一人称枪、三行字幕在屏内留边）、`layout`（选角详情面板 6 人：大招名+说明 2–3 行不溢出/不压属性条/各区块无重叠；默认选中诺瓦显示「全知检索」）、`audio_v2`（VOICE_PRIO/COOLDOWN/EVENTS、6 条 ult.wav 可在盘加载、40 SFX 在盘、cut-in 与头像清单、quote hold duck）、末尾 `final_*` 不变量（time_scale=1.0、无 FX 残留、无剧照/大招激活、台词播放器空闲）。
+- 与音频/美术同步相关的清单：`audio/voice/quotes/{hero}/` 6 角色 × 36 = **216 条角色版已全部同步**（6 声线 probe 全部 ok、无 fallback，`QUOTE_VOICE_FALLBACK={}`；新增断言 6 角色各真实命中一次且 `quote_path_used` 为 `res://audio/voice/quotes/{hero}/{quote_id}.wav`）；`ui/cutins/` 6 张已同步（含 6 人 `cutin_*_loads` 断言）；`audio/voice/{hero}/ult.wav` 6 条、SFX 40 条、BGM 3 首均在盘。
+
+## 10.9 shots（v2：`logs/shot_run.log`，SwiftShader Vulkan，1280×720，Dummy 音频）
+
+```
+SHOTS SUMMARY: saved=22/22 elapsed_ms=87578
+SHOTS RESULT: PASS
+```
+
+保留 v1 的 `01..12` 文件名（内容按 v2 界面更新：第一人称手臂+枪、HUD 头像/能量卡、剧照时刻、图鉴缩略图），新增 `13..22`：
+
+| # | 文件 | 内容 |
+|---|---|---|
+| 1 | `01_title.png` | 标题页（v2 诺瓦 3D、提示条含 F/右键大招、v2.0） |
+| 2 | `02_select.png` | 选角台米拉预览 + 详情面板底部大招信息（属性行压缩上移，大招 2 行完整显示不重叠） |
+| 3 | `03_play_intro.png` | INTRO：挖空句子 + 词门 + 第一人称手臂/枪 |
+| 4 | `04_play_flying.png` | FLYING：4 词迎面、准星悬停高亮锁定框、HUD 头像/能量槽 |
+| 5 | `05_play_perfect_hit.png` | PERFECT 命中瞬间的 POV 打击帧：准星金色 X 命中标记 + `PERFECT! +160` 飘字 + 字母碎片 + 角色色弹道 + 枪口闪光/烟圈/抛壳（同回合的「电影时刻」剧照见 14） |
+| 6 | `06_play_wrong.png` | 错词：船/船碎片、红色 toast、COMBO 清零 |
+| 7 | `07_play_hit.png` | 被撞：红晕暗角 + 红色 X + 被 spoon 撞到 −100 |
+| 8 | `08_pause.png` | 暂停面板（含大招能量） |
+| 9 | `09_result.png` | 结算：A 评级 + 台词回顾带剧照缩略图 |
+| 10 | `10_collection.png` | 台词图鉴：已学会卡片带剧照缩略图 |
+| 11 | `11_play_hard.png` | 极限难度 volt 5 词，第一人称金蓝电弧枪 |
+| 12 | `12_play_echo.png` | echo 对局（护盾 HUD），绿色声波枪 |
+| 13 | `13_pov_fire.png` | POV 开火瞬间：枪口闪光/光晕、角色色弹道、X 命中标记、+分飘字、字母碎片、冲击环 |
+| 14 | `14_pov_still_moment.png` | 剧照「电影时刻」：16:9 画框 + 齿孔 + 电影名/年份 + 英文台词（答案角色色高亮）+ 中文翻译（整体上移 6px，屏内留边） |
+| 15 | `15_pov_ult_cutin.png` | 诺瓦大招 Cut-in：`ui/cutins/nova.png` 滑入 + 速度线 + 带底标签 ULTIMATE + 技能名上移至 y≈486 + 台词行 y≈572（不压底部字幕条） |
+| 16 | `16_ult_active_luna.png` | 露娜星月时停生效：星空滤镜 + 剩余时间条（5.4s）+ 减速中的词 + 字幕 |
+| 17 | `17_select_nova_v2.png` | 选角台明确选中 v2 诺瓦（卡片高亮 NOVA、左栏诺瓦）+ 大招「全知检索（6s）」2 行说明完整显示 |
+| 18 | `18_pov_reload.png` | 换弹中：HUD 换弹条 2/6 · 换弹中 0.5s |
+| 19 | `19_pov_hit_marker.png` | 命中瞬间：PERFECT X 标记 + 字母碎片 + 飘字 + 枪口环 |
+| 20 | `20_collection_stills.png` | 图鉴 12 张已学会卡片带剧照缩略图 |
+| 21 | `21_pov_hit_impact.png` | 被撞：红色暗角/闪屏 + 红色 X + HP 掉格 + −100 |
+| 22 | `22_ult_cutin_mira.png` | 米拉（v2 新角色）大招「猫步连闪」Cut-in：`ui/cutins/mira.png` 橙青→薄荷色滑入 + 速度线 + ULTIMATE 标签 + 技能名 + 台词字幕（薄荷色滤镜生效） |
+
+## 10.10 v2 集成与 UI 细节修正（P2）+ 已知限制
+
+**P2 集成复跑（音频与剧照全部同步后）**
+- `AUDIO_SELFCHECK`：`sfx=40/40 voices_ready=54 quote_voices=36 hero_quote_voices=216 cutins=6 stills=36 missing_sfx=[]`。
+- 台词配音：`audio/voice/quotes/{nova,mira,blaze,luna,volt,echo}/` 各 36 条 = **216 条角色版全部同步**；6 声线 `logs/quote_voice_voices_probe.json` 全部 ok，**无 fallback**（`QUOTE_VOICE_FALLBACK = {}`）。selftest 新增「6 角色 × 真实命中 1 次 → `quote_path_used == res://audio/voice/quotes/{hero}/{quote_id}.wav`、`quote_is_hero_voice=true`、`phase_dur ≥ quote_len+0.3`」，6/6 PASS；`_count_hero_quote_files() == 216`。
+- 选角台详情面板重排（`ui.gd` `_build_select`）：面板 432×448；特性 y=160 h=42（14px）、被动摘要 y=206 h=22（12px）、4 行属性行 y=234 起步进 33（条 40×18、等级字 24px）、大招说明 `_sel_ult` y=366 h=74（12px 自动换行 2–3 行，line_spacing=1）。6 个角色均不溢出、不压属性条、不碰下方卡片（y=538）；selftest `layout` 组逐人断言（含最长的 echo 三行）。`shots.gd` 17 号镜头改用 `select_hero_at("nova")` 明确选中诺瓦（原 `select_step(0)` 在已选米拉时不切换）并打印校验行。
+- 「电影时刻」叠字修正：剧照可见（`is_still_active()`）期间底部字幕条 `_sub_panel` 不显示（`show_subtitle` 检测到 still 激活即只更新 `last_subtitle_text` 不显示；`show_still` 亦主动隐藏），第一人称枪 `fp_rig.visible=false`（`_start_still` 隐藏、`_clear_still` 在 PLAY/PAUSED 恢复，`refresh_visuals` 以 `not still_active` 守卫）；剧照画框上移 `STILL_FRAME_Y=162`，三行说明 y=605（电影名 16px）/633（英文 32px）/677（中文 19px，底 705）屏内留边，无叠字。skip / 回合结束 / 重开 / 回标题 / 结算均清理并恢复枪。
+- 大招 Cut-in（`ui.gd`）：技能名 `_ult_name_lbl` y=486（66px）、台词行 `_ult_sub_lbl` y=572（24px），底部字幕条在 cut-in 期间隐藏（cut-in 自带台词行）；`ULTIMATE` 标签加半透明圆角底（`_ult_tag_bg`）避免压在顶部台词卡文字上。
+- 复跑结果：`SELFTEST SUMMARY: PASS=757 FAIL=0`（退出码 0，无 SCRIPT ERROR / ERROR / WARNING / leaked）；`run_shots.cmd` `saved=22/22 PASS`（`elapsed_ms=87578`，无 ERROR/WARNING/leaked）。23 张目检时发现 05 原先拍的也是剧照时刻（与 14 重复、看不到打击帧），已改回「PERFECT 命中瞬间的 POV 打击帧（命中 X 标记/飘字/碎片/弹道/枪口闪光）」；另新增 22 米拉大招 Cut-in 展示 v2 新角色。`02/05/14/15/17` 均已拉回本地目检：02 米拉面板大招两行完整不压属性条；17 选中诺瓦、左栏诺瓦 +「全知检索（6s）」两行；05/14 剧照三行清晰，无字幕条叠字、无枪遮挡；15 ULTIMATE 带底、技能名与台词行不压字幕条。
+
+**已知限制 / 待同步项**
+1. 音频（40 SFX / 54 角色语音含 6 条 ult / 216 条角色版台词朗读 / 3 首 BGM）与美术（6 GLB v2、6 张 512 头像、6 张 Cut-in）、剧照 36 张均已同步并在构建机加载（`hero_quote_voices=216, cutins=6, stills=36`）。无待同步项。
+2. 本工程未在真实声卡/真 GPU 上人工试玩：顿帧、子弹时间、大招计时与音效触发由 selftest 直接调用逻辑步进验证；SwiftShader 截图为软件渲染；音频实际听感（角色版台词音色/语速）需本机试听确认。
+3. 镜头/枪模型是程序化方块几何体（无骨骼），风格偏赛博粗像素；贴图/骨骼动画建议后续迭代。
+4. 子弹时间用自管 `time_scale_mul`（仅缩放游戏逻辑 dt，不缩放引擎 `Engine.time_scale`），`--selftest` 结尾断言引擎值保持 1.0。
+5. `Cfg.QUOTE_VOICE_FALLBACK` 保持 `{}`（6 声线均合格）；如后续个别角色改为不合格，只需在 `game_config.gd` 填入 `{"hero": true}` 即自动回退通用版，无需改 main。
+6. 剧照期间字幕条与第一人称枪隐藏属有意设计（让电影时刻画面干净、台词由剧照下方三行承担）；RESOLVED 有剧照时 `is_subtitle_visible()` 为 false。
+
+## 10.11 v2 内容清单补全（美术 v2 · 音频 v2 · 剧照 · 版权）
+
+> 本节补齐 10.1–10.10 未列的 v2 资产清单，按磁盘实测写入。
+
+### 10.11.1 六名角色 v2 模型（Blender 程序化，构建机生成）
+
+- 全部 6 人同一套 pipeline：`tools/blender/make_roster_textures.py`（PIL 程序化贴图）→ `build_roster_v2.py`（Blender 建模导出 GLB）→ `render_roster_v2.py`（Cycles CPU 渲染三视图/头像/Cut-in）→ `stitch_v2.py`（拼图）。P0 诺瓦用 `make_nova_textures.py`；其余 5 人走 `make_roster_textures.py`。
+- 规格：脚底 y=0、正面 +Z、高 1.46–1.50 m、单网格多材质、内嵌 7 张 PNG 贴图；运行时 `GLTFDocument` 直载，无编辑器导入依赖。
+
+| 角色 | GLB | 三角面 | 材质 | 识别特征（v2） | 头像 / Cut-in |
+|---|---|---|---|---|---|
+| nova 诺瓦 · 万能助手 | `assets/heroes/nova.glb` 1.21 MB | 33,910 | 19 | 橙色长发 + 星环发带/耳麦 + 橙白青助手制服 + 悬浮数据精灵（P0 样板） | 512×512 / 1024×512 |
+| mira 米拉 · 猫系语料官 | `assets/heroes/mira.glb` 1.58 MB | 46,848 | 23 | 薄荷绿双马尾（卷束）+ 大猫耳耳机 + 猫尾/猫爪徽记 + 粉绿白制服 | 512×512 / 1024×512 |
+| blaze 布雷兹 · 烈焰声优 | `assets/heroes/blaze.glb` 1.46 MB | 43,258 | 23 | 红橙短发 + 火焰王冠发饰 + 红白橙金制服 + 耳麦 + 星形胸饰 | 512×512 / 1024×512 |
+| luna 露娜 · 星月绘师 | `assets/heroes/luna.glb` 1.66 MB | 51,436 | 22 | 紫色长发 + 月牙额饰/星星发卡 + 星空半透明披风 + 星月法杖 | 512×512 / 1024×512 |
+| volt 伏特 · 算力闪电 | `assets/heroes/volt.glb` 1.51 MB | 44,292 | 22 | 金色双马尾 + 闪电发饰/护目镜 + 电池背包 + 黄蓝科技制服 + 闪电长袜 | 512×512 / 1024×512 |
+| echo 艾可 · 声波歌姬 | `assets/heroes/echo.glb` 1.58 MB | 46,972 | 23 | 绿色侧马尾 + 大耳麦/麦克风 + 音符头饰 + 声波环 + 绿白歌姬制服 | 512×512 / 1024×512 |
+
+- 评审材料（不进公开上传）：`tools/blender/lineup_v2.png`（6 人合影 2400×962）、`reports/m2-p1/{hero}_v2_turnaround.png`（1680×760 三视图 ×5）、`reports/m2-p1/contact_sheet.png`、`reports/m2-p0/`（诺瓦 v1→v2 对比、选角台实机）、结构核对 `assets/heroes/roster_report_v2.json`、源贴图 `tools/blender/textures/{hero}/*.png`。
+- 已知不足（与 P0 一致，如实记录）：发片为实体 ribbon（特写边缘偏硬）、无骨骼动画/眨眼、手为连指手套式、服装贴图是程序图案；Cut-in 为静态半身渲染（游戏内用滑入/速度线/扫色做动态演出）。
+- 备选 B 方案（AI 跑酷现成 6 模型 + toon 着色器）未启用：按需求 P0/P1/P2 全做，v2 六人已全部产出并接入。
+
+### 10.11.2 音频 v2
+
+- **SFX 40 条**（`audio/sfx/*.wav`，48 kHz 立体声 16-bit，全部峰值 −1.5 dBFS，`logs/sfx_report_v2.json`）：v1 14 条同名重做（`shot, hit_correct, wrong, damage, reload, round_start, combo, perfect, record, ui_move, ui_confirm, game_over, shield_break, word_whoosh`，其中 shield_break/shot/wrong/damage 重做更强）+ 26 条新增：
+  - 角色枪声 6 条：`shot_nova`（能量激光脉冲琶音+扫频 0.34 s）、`shot_mira`（猫爪弹射弹跳+paw pop 0.31 s）、`shot_blaze`（火焰爆燃低频 boom+噼啪 0.44 s）、`shot_luna`（星铃钟琴+闪亮 0.43 s）、`shot_volt`（电弧锯齿 zap+颤动 0.29 s）、`shot_echo`（声波 wub 调制+回声 0.44 s）
+  - 命中/打击：`hitmarker`（0.16 s）、`hitmarker_crit`（0.34 s）、`hit_impact`（0.33 s）、`wrong_buzz`（0.32 s）
+  - 换弹三连：`reload_out`（0.24 s）/ `reload_in`（0.24 s）/ `reload_rack`（0.28 s）
+  - 连击/大招：`combo_up`（0.48 s）、`ult_ready`（0.80 s）、`ult_nova`（1.45 s 数据扫频）、`ult_mira`（1.05 s 轻快琶音）、`ult_blaze`（1.45 s boom+火焰）、`ult_luna`（1.55 s 钟琴下行+停止）、`ult_volt`（1.25 s 电流连续）、`ult_echo`（1.35 s 声波隆隆）
+  - 演出/杂项：`still_pop`（0.38 s）、`unlock`（0.62 s）、`countdown_tick`（0.09 s）、`freeze_in`（0.55 s）、`freeze_out`（0.48 s）
+  - 生成脚本：`tools/audio/synth_sfx_v2.py`（numpy；旧 `synth_sfx.py` 保留可重生成 v1）。
+- **BGM 3 首重编**（`audio/music/*.ogg`，OGG Vorbis 44.1 kHz 立体声，`logs/bgm_report_v2.json`，`tools/audio/synth_bgm.py` 改版；全部 16–32 s、循环回绕无缝、≤1.5 MB）：
+  - `bgm_title.ogg` 20.0 s / 8 层 / 480 KB（轻松：pad、bass、epiano_arp、sparkle_arp、bell_melody、drums、fx、reverb+delay）
+  - `bgm_play.ogg` 29.09 s / 11 层 / 713 KB（driving：kick、snare+clap+tom_fill、hats+crash+shaker、sub_bass、rolling_bass、pad、offbeat_stabs、16th_arp、brass_lead_melody、fx_risers、reverb+delay）
+  - `bgm_result.ogg` 17.78 s / 12 层 / 438 KB（暖亮：kick+clap+snare+toms、shaker+hats+crash、sub_bass、walking_bass、string_pad、epiano_comp、8th_arp、soft_lead_melody、bell_harmony、high_chimes、fx_risers、reverb+delay）
+- **大招语音 6 条**（`audio/voice/{hero}/ult.wav`，48 kHz 立体声 −1.5 dBFS，`logs/voice_ult_report.json`）：nova 2.45 s、mira 2.61 s、blaze 2.69 s、luna 2.72 s、volt 2.15 s、echo 2.03 s；字幕稿见 `game_config.gd` `VOICE_LINES[hero]["ult"]` 与 `tools/audio/voice_bank.json`（两边逐字一致）。
+- **角色英文台词朗读 6×36 = 216 条**（`audio/voice/quotes/{hero}/{quote_id}.wav`，48 kHz 立体声 −1.5 dBFS；`tools/audio/gen_quotes_v2.py` + `probe_quote_voices.py` + `build_quote_voice_report.py`；报告 `logs/quote_voice_voices_probe.json`、`logs/quote_voice_hero_report.json`、`logs/quote_voice_hero_finalize.json`）。每声线先试读 `star_wars_force`（"May the Force be with you."），按时长/能量/静音比/活跃比/频谱质心判定：**6 声线全部通过、无 fallback**（nova=gw_gpt、mira=gw_gemini、blaze=gw_ds、luna=gw_kimi、volt=gw_glm、echo=gw_claude）；216/216 完成、失败 0，各角色目录 36 条，最终时长 0.605–4.235 s、与通用版比值 0.501–1.717。通用兜底 36 条 `audio/voice/quotes/{quote_id}.wav` 与 v1 中文 48 条 `audio/voice/{hero}/{event}.wav` 保留不动。
+  - 如实记录：`echo/terminator_back` 经 10 次 TTS 均过短/低能量，最终用同声线最佳 take 做保持音高的 ffmpeg `atempo=0.70` 处理到 0.97 s 才通过（报告注明 attempt 11 / seed 185）；其余 14 条为换 seed/指令重试后通过。全部判定基于统计数据（时长/能量/静音比/频谱质心），未经人耳试听；实际听感请在游戏内确认。
+
+### 10.11.3 电影剧照（36 条 · 仅本地）
+
+- `assets/stills/{quote_id}.jpg` 36/36，1280×720 JPG（q88，≤300 KB，平均 147 KB），与 `scripts/quotes_data.gd` 的 id 一一对应（31 部电影）。来源为 TMDB 剧照页 `image.tmdb.org/t/p/w1280/<hash>.jpg`（经无头浏览器读取页面再直接下载；逐片候选缩略拼图目检选最贴合台词的画面）。
+- 来源与选图理由逐条记录在 `assets/stills/SOURCES.md`（37 行表：quote_id / 电影 / TMDB 页面 / 原图 URL / 一句话选择理由 / 版权声明）；总览图 `reports/m2-stills/contact_sheet.jpg`（不进公开上传）。个别台词以最贴近的经典场景替代并已注明：`star_wars_father`（维达）、`matrix_spoon`（红蓝药丸）、`lion_king_hurt`（云中木法沙）、`lotr_walk`（远征队雪中剪影）、`cinderella_makes`（仙女教母）、`sixth_sense_dead`（楼梯场景）。
+- **版权**：剧照版权归原片方所有，仅本地个人游玩/学习展示使用；**不上传任何公网服务、不再分发**；`assets/stills/` 与 `reports/` 已写入 `.gitignore`，不进入版本库/上传范围。
+- 游戏内用途见 10.6：命中弹出「电影时刻」（16:9 画框 + Ken Burns + 齿孔 + 电影名/年份 + 英文句答案高亮 + 中文翻译），图鉴已学会卡片与结算台词回顾显示缩略图；intro/HUD 不剧透图像。

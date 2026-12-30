@@ -29,6 +29,8 @@ var stats_blocked_prio: int = 0
 var stats_blocked_cooldown: int = 0
 var stats_missing: int = 0
 var stats_duck_events: int = 0
+var stats_blocked_quote: int = 0
+var quote_hold_left: float = 0.0   # >0 while the English quote line has the mic (blocks every cue)
 var _clock: float = 0.0
 var _last_sub: Dictionary = {}
 var on_cue_started: Callable = Callable()
@@ -52,6 +54,7 @@ func reset_session() -> void:
 	current_event = ""
 	current_prio = 99
 	current_dur = 0.0
+	quote_hold_left = 0.0
 	duck_db = 0.0
 	_duck_active = false
 	_duck_hold = 0.0
@@ -105,6 +108,22 @@ func is_playing() -> bool:
 	return player != null and is_instance_valid(player) and player.playing
 
 
+func set_quote_hold(dur: float) -> void:
+	# The English quote line owns the mic for `dur` seconds: every hero cue is dropped,
+	# the current cue is cut, and the Music bus stays ducked for the whole line.
+	quote_hold_left = maxf(quote_hold_left, dur)
+	stop()
+	_start_duck(dur)
+
+
+func is_quote_holding() -> bool:
+	return quote_hold_left > 0.0
+
+
+func clear_quote_hold() -> void:
+	quote_hold_left = 0.0
+
+
 func is_blocked_by_priority(prio: int) -> bool:
 	return hold_left > 0.0 and prio <= current_prio and is_playing()
 
@@ -112,6 +131,9 @@ func is_blocked_by_priority(prio: int) -> bool:
 func play_cue(hero_id: String, event: String, force: bool = false) -> float:
 	# Returns cue duration (seconds) when the cue started, 0.0 when blocked/missing/disabled.
 	if not voice_enabled:
+		return 0.0
+	if quote_hold_left > 0.0:
+		stats_blocked_quote += 1
 		return 0.0
 	var line: String = Cfg.voice_line(hero_id, event)
 	if line == "":
@@ -195,6 +217,8 @@ func tick(dt: float) -> void:
 	_clock += dt
 	if hold_left > 0.0:
 		hold_left = maxf(0.0, hold_left - dt)
+	if quote_hold_left > 0.0:
+		quote_hold_left = maxf(0.0, quote_hold_left - dt)
 	_step_duck(dt)
 
 

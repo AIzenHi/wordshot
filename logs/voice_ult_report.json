@@ -1,0 +1,60 @@
+{
+ "target_peak_db": -1.5,
+ "items": [
+  {
+   "hero": "blaze",
+   "event": "ult",
+   "raw_sec": 2.72,
+   "sec": 2.69,
+   "peak_db": -1.5,
+   "rms_db": -15.93,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "ult",
+   "raw_sec": 2.64,
+   "sec": 2.03,
+   "peak_db": -1.5,
+   "rms_db": -19.3,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "ult",
+   "raw_sec": 2.72,
+   "sec": 2.715,
+   "peak_db": -1.5,
+   "rms_db": -12.8,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "ult",
+   "raw_sec": 3.36,
+   "sec": 2.61,
+   "peak_db": -1.5,
+   "rms_db": -18.48,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "ult",
+   "raw_sec": 3.36,
+   "sec": 2.45,
+   "peak_db": -1.5,
+   "rms_db": -19.88,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "ult",
+   "raw_sec": 2.64,
+   "sec": 2.145,
+   "peak_db": -1.5,
+   "rms_db": -19.55,
+   "ok": true
+  }
+ ],
+ "bad": []
+}

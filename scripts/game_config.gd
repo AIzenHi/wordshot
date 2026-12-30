@@ -9,9 +9,10 @@ const GAME_TAGLINE := "霓虹靶场 · 英语电影台词填空射击"
 # ---- rules
 const TOTAL_ROUNDS := 8
 const INTRO_TIME := 1.0
-const RESOLVE_TIME := 1.8            # feedback display (Enter / click skips)
+const RESOLVE_TIME := 1.8            # feedback display (Enter / Space skips; mouse click does NOT)
 const RESOLVE_TIME_MIN := 1.5
 const RESOLVE_TIME_MAX := 2.0
+const QUOTE_PAD := 0.3               # RESOLVED stays >= quote_len + QUOTE_PAD
 const SPAWN_Z := -30.0               # words spawn at the word gate
 const DANGER_Z := 0.0                # plane where a word hits the player
 const BIN_Z := 1.6                   # words are removed past this
@@ -28,13 +29,41 @@ const WORD_PANEL_H := 0.84           # physical height of a word panel in metres
 # ---- camera & aim
 const CAM_POS := Vector3(0.0, 1.62, 0.0)
 const CAM_FOV := 62.0
-const AIM_YAW_MAX_DEG := 20.0        # horizontal aim limit (±20°)
-const AIM_PITCH_MAX_DEG := 12.0      # vertical aim limit (±12°)
-const AIM_YAW_MAX_RAD := 0.34906585
-const AIM_PITCH_MAX_RAD := 0.20943951
+const AIM_YAW_MAX_DEG := 32.0        # horizontal aim limit (±32°)
+const AIM_PITCH_MAX_DEG := 20.0      # vertical aim limit (±20°)
+const AIM_YAW_MAX_RAD := 0.55850536  # 32° in radians
+const AIM_PITCH_MAX_RAD := 0.34906585 # 20° in radians
 const AIM_SMOOTH := 14.0             # view follows the virtual aim with smoothing
-const MOUSE_SENS := 0.0026
+const MOUSE_SENS := 0.0030
 const MOUSE_LOCK := true
+
+# ---- feel / juice (v2)
+const HITSTOP_TIME := 0.07           # 70 ms freeze of gameplay logic on a correct/perfect hit (real time)
+const BULLET_TIME_SCALE := 0.25      # PERFECT hit bullet time multiplier
+const BULLET_TIME_DUR := 0.3         # seconds of real time
+const FOV_PULSE := 5.0               # FOV kick on fire / hit
+const HITMARKER_TIME := 0.18
+const STILL_MODE := true             # show the movie-still "cinema moment" on correct/perfect
+
+# ---- ultimate abilities (v2): energy 0..100, +25 per correct hit, F / RMB to cast at 100
+const ULT_ENERGY_MAX := 100
+const ULT_ENERGY_PER_HIT := 25
+const ULT_CAST_LOCK := 0.6           # seconds after casting before another ult can start (game time)
+const ULT_NOVA_SPEED := 0.60
+const ULT_NOVA_DUR := 6.0
+const ULT_MIRA_SHIELD := 2
+const ULT_MIRA_RELOAD_MUL := 0.25
+const ULT_MIRA_DUR := 8.0
+const ULT_BLAZE_SCORE_MUL := 1.5
+const ULT_LUNA_SPEED := 0.15
+const ULT_LUNA_DUR := 8.0
+const ULT_VOLT_DUR := 8.0
+const ULT_ECHO_PUSH := 10.0          # metres pushed back (never past SPAWN_Z)
+const ULT_ECHO_SPEED := 0.60
+const ULT_ECHO_DUR := 4.0
+const ULT_ECHO_HP := 2
+const ULT_ECHO_SHIELD := 1
+const ULT_NAMES := {"nova": "全知检索", "mira": "猫步连闪", "blaze": "烈焰爆裂", "luna": "星月时停", "volt": "超频速射", "echo": "声波冲击"}
 
 # ---- scoring (before hero.score_mul, then int())
 const SCORE_CORRECT := 100
@@ -87,6 +116,7 @@ const ROSTER := {
 	"nova": {
 		"id": "nova", "cn": "诺瓦", "en": "NOVA", "title": "万能助手",
 		"tagline": "全能均衡 · 新人首选",
+		"ult_name": "全知检索", "ult_desc": "6 秒内所有单词速度 ×0.60，正确词显示金色锁定框，弹匣立即补满。", "ult_dur": 6.0,
 		"trait": "均衡：生命 5、弹匣 6、标准换弹，得分倍率 ×1.0——什么题都能稳稳接住。",
 		"color": Color(1.0, 0.45, 0.08), "accent": Color(0.10, 0.85, 1.0),
 		"grades": {"react": "A", "aim": "A", "ammo": "B", "endure": "A"},
@@ -96,6 +126,7 @@ const ROSTER := {
 	"mira": {
 		"id": "mira", "cn": "米拉", "en": "MIRA", "title": "猫系语料官",
 		"tagline": "猫耳耳机 · 换弹飞快",
+		"ult_name": "猫步连闪", "ult_desc": "立即 +2 护盾（上限 +2），弹匣补满；8 秒内换弹时间 ×0.25。", "ult_dur": 8.0,
 		"trait": "换弹快：弹匣打空后仅 0.6 秒完成换弹（标准 1.0 秒），节奏不断档。",
 		"color": Color(0.10, 0.88, 0.72), "accent": Color(0.66, 1.0, 0.93),
 		"grades": {"react": "S", "aim": "A", "ammo": "B", "endure": "B"},
@@ -105,6 +136,7 @@ const ROSTER := {
 	"blaze": {
 		"id": "blaze", "cn": "布雷兹", "en": "BLAZE", "title": "烈焰声优",
 		"tagline": "高分脆皮 · 一枪顶两枪",
+		"ult_name": "烈焰爆裂", "ult_desc": "立即焚尽本回合所有干扰词（正确词继续飞）；本回合得分 ×1.5。", "ult_dur": 0.0,
 		"trait": "高分脆皮：所有得分 ×1.25，但生命只有 4 点，容错更低。",
 		"color": Color(1.0, 0.25, 0.08), "accent": Color(1.0, 0.52, 0.10),
 		"grades": {"react": "A", "aim": "S", "ammo": "B", "endure": "C"},
@@ -114,6 +146,7 @@ const ROSTER := {
 	"luna": {
 		"id": "luna", "cn": "露娜", "en": "LUNA", "title": "星月绘师",
 		"tagline": "星月披风 · 词速减慢",
+		"ult_name": "星月时停", "ult_desc": "8 秒内所有单词速度 ×0.15（星月星空滤镜）。", "ult_dur": 8.0,
 		"trait": "词速慢：单词飞行速度 ×0.86（慢 14%），有更多时间读题和瞄准。",
 		"color": Color(0.66, 0.40, 1.0), "accent": Color(1.0, 0.86, 0.44),
 		"grades": {"react": "B", "aim": "A", "ammo": "B", "endure": "A"},
@@ -123,6 +156,7 @@ const ROSTER := {
 	"volt": {
 		"id": "volt", "cn": "伏特", "en": "VOLT", "title": "算力闪电",
 		"tagline": "电池背包 · 大弹匣",
+		"ult_name": "超频速射", "ult_desc": "8 秒内不耗弹药、无需换弹，弹道变为金色电弧。", "ult_dur": 8.0,
 		"trait": "大弹匣：弹匣 9 发（标准 6 发），换弹 0.85 秒，可以放心连射试词。",
 		"color": Color(1.0, 0.80, 0.14), "accent": Color(0.25, 0.60, 1.0),
 		"grades": {"react": "A", "aim": "B", "ammo": "S", "endure": "B"},
@@ -132,6 +166,7 @@ const ROSTER := {
 	"echo": {
 		"id": "echo", "cn": "艾可", "en": "ECHO", "title": "声波歌姬",
 		"tagline": "大耳麦 · 声波护盾",
+		"ult_name": "声波冲击", "ult_desc": "所有飞行词后退 10 米（不超过词门）并 4 秒内速度 ×0.6；HP +2、护盾 +1。", "ult_dur": 4.0,
 		"trait": "声波护盾：前 2 次被单词撞到由护盾吸收，不扣血（仍会清零连击）。",
 		"color": Color(0.16, 0.92, 0.52), "accent": Color(0.55, 1.0, 0.80),
 		"grades": {"react": "B", "aim": "B", "ammo": "B", "endure": "S"},
@@ -140,8 +175,8 @@ const ROSTER := {
 	},
 }
 
-# ---- voice: 6 heroes × 8 events = 48 wavs
-const VOICE_EVENTS := ["select", "round_start", "correct", "perfect", "wrong", "hit", "finish_win", "finish_lose"]
+# ---- voice: 6 heroes × 9 events = 54 wavs (v2 adds `ult`)
+const VOICE_EVENTS := ["select", "round_start", "correct", "perfect", "wrong", "hit", "finish_win", "finish_lose", "ult"]
 const VOICE_HERO_TO_VOICE := {
 	"nova": "gw_gpt", "mira": "gw_gemini", "blaze": "gw_ds",
 	"luna": "gw_kimi", "volt": "gw_glm", "echo": "gw_claude",
@@ -149,11 +184,11 @@ const VOICE_HERO_TO_VOICE := {
 # Priority: higher preempts the current cue; same-or-lower is blocked while a cue is still "held".
 const VOICE_PRIO := {
 	"hit": 4, "finish_win": 4, "finish_lose": 4, "perfect": 3, "correct": 3,
-	"wrong": 2, "round_start": 2, "select": 1,
+	"wrong": 2, "round_start": 2, "select": 1, "ult": 5, "quote": 5,
 }
 const VOICE_COOLDOWN := {
 	"select": 0.3, "round_start": 0.4, "correct": 0.4, "perfect": 0.4, "wrong": 0.5,
-	"hit": 0.6, "finish_win": 0.5, "finish_lose": 0.5,
+	"hit": 0.6, "finish_win": 0.5, "finish_lose": 0.5, "ult": 0.5,
 }
 # Subtitle text per hero/event — single source of truth mirrored in tools/audio/voice_bank.json.
 const VOICE_LINES := {
@@ -166,6 +201,7 @@ const VOICE_LINES := {
 		"hit": "被单词撞到了啦！",
 		"finish_win": "全部通关，今晚的台词王就是你。",
 		"finish_lose": "没关系，错题我都记下了，再来一次。",
+			"ult": "全知检索，答案已锁定！",
 	},
 	"mira": {
 		"select": "米拉登场！换弹超快的喵！",
@@ -176,6 +212,7 @@ const VOICE_LINES := {
 		"hit": "喵呜！被单词砸到脑袋了啦！",
 		"finish_win": "全对通关喵！快给本喵小鱼干！",
 		"finish_lose": "哼，就差一点点喵，下次一定赢！",
+			"ult": "猫步连闪，护盾展开喵！",
 	},
 	"blaze": {
 		"select": "布雷兹，开火！今天要拿最高分！",
@@ -186,6 +223,7 @@ const VOICE_LINES := {
 		"hit": "呜哇！撞得我眼冒金星！",
 		"finish_win": "通关啦！这分数，燃到爆！",
 		"finish_lose": "可恶，血太薄了，下次一口气冲到底！",
+			"ult": "烈焰爆裂，燃尽杂音！",
 	},
 	"luna": {
 		"select": "露娜。台词像星图，慢慢读，慢慢瞄准。",
@@ -196,6 +234,7 @@ const VOICE_LINES := {
 		"hit": "啊，被单词撞到了。星星掉了一颗。",
 		"finish_win": "全部答对。今晚的星空，属于我们。",
 		"finish_lose": "没关系的。月光会照着我们，再来一次。",
+			"ult": "星月时停，时间慢下来吧。",
 	},
 	"volt": {
 		"select": "伏特上线！电量满格，弹匣也满格！",
@@ -206,6 +245,7 @@ const VOICE_LINES := {
 		"hit": "触电啦！单词撞到我头上了！",
 		"finish_win": "满分通关！这就是最优解！",
 		"finish_lose": "差一点点。电量还够，再来一局！",
+			"ult": "超频速射，火力全开！",
 	},
 	"echo": {
 		"select": "艾可。声波护盾已就绪，请安静地听题。",
@@ -216,8 +256,12 @@ const VOICE_LINES := {
 		"hit": "护盾，被撞到了。安静一点。",
 		"finish_win": "通关。这一场演出，很完整。",
 		"finish_lose": "结束。留点遗憾，下次唱得更好。",
+			"ult": "声波冲击，退后！",
 	},
 }
+
+# ---- quote voice: hero-specific English read; hero -> true forces the generic narrator fallback
+const QUOTE_VOICE_FALLBACK := {}
 
 # ---- audio mix (dB on the AudioServer buses)
 const AUDIO_BUS_NAMES := ["Music", "Sfx", "Voice"]
@@ -225,10 +269,18 @@ const MUSIC_BASE_DB := -7.0
 const VOICE_DUCK_DB := -8.0
 const VOICE_DUCK_IN := 0.10
 const VOICE_DUCK_OUT := 0.25
+# v1 14 + v2 25 new = 39 SFX files (all loaded by _setup_audio)
+const SFX_NAMES_V1 := ["shot", "hit_correct", "wrong", "damage", "reload", "round_start", "combo", "perfect", "record", "ui_move", "ui_confirm", "game_over", "shield_break", "word_whoosh"]
+const SFX_NAMES_V2_NEW := ["shot_nova", "shot_mira", "shot_blaze", "shot_luna", "shot_volt", "shot_echo", "hitmarker", "hitmarker_crit", "wrong_buzz", "hit_impact", "reload_out", "reload_in", "reload_rack", "combo_up", "ult_ready", "ult_nova", "ult_mira", "ult_blaze", "ult_luna", "ult_volt", "ult_echo", "still_pop", "unlock", "countdown_tick", "freeze_in", "freeze_out"]
 const SFX_BASE_VOLUME_DB := {
 	"shot": -3.0, "hit_correct": -1.0, "wrong": -3.0, "damage": -1.0, "reload": -4.0,
 	"round_start": -3.0, "combo": -4.0, "perfect": -1.0, "record": -1.0, "ui_move": -6.0,
 	"ui_confirm": -4.0, "game_over": -2.0, "shield_break": -2.0, "word_whoosh": -6.0,
+	"shot_nova": -2.0, "shot_mira": -2.0, "shot_blaze": -2.0, "shot_luna": -2.0, "shot_volt": -2.0, "shot_echo": -2.0,
+	"hitmarker": -3.0, "hitmarker_crit": -2.0, "wrong_buzz": -3.0, "hit_impact": -1.0,
+	"reload_out": -4.0, "reload_in": -4.0, "reload_rack": -2.0, "combo_up": -3.0, "ult_ready": -2.0,
+	"ult_nova": -1.0, "ult_mira": -1.0, "ult_blaze": -1.0, "ult_luna": -1.0, "ult_volt": -1.0, "ult_echo": -1.0,
+	"still_pop": -3.0, "unlock": -3.0, "countdown_tick": -5.0, "freeze_in": -3.0, "freeze_out": -3.0,
 }
 
 
@@ -323,13 +375,13 @@ static func round_word_count(difficulty: Dictionary) -> int:
 	return int(difficulty.get("word_count", 4))
 
 
-static func word_speed(round_index: int, diff_speed: float, slow_mul: float) -> float:
-	# v = (4.2 + 0.45 * round_index) * diff_speed * hero.slow_mul  (m/s, +Z toward the player)
-	return (4.2 + 0.45 * float(round_index)) * diff_speed * slow_mul
+static func word_speed(round_index: int, diff_speed: float, slow_mul: float, ult_slow_mul: float = 1.0) -> float:
+	# v = (4.2 + 0.45 * round_index) * diff_speed * hero.slow_mul * ult_slow_mul  (m/s, +Z toward the player)
+	return (4.2 + 0.45 * float(round_index)) * diff_speed * slow_mul * ult_slow_mul
 
 
-static func round_speed(round_index: int, diff: Dictionary, hero: Dictionary) -> float:
-	return word_speed(round_index, float(diff.get("diff_speed", 1.0)), hero_slow_mul(hero))
+static func round_speed(round_index: int, diff: Dictionary, hero: Dictionary, ult_slow_mul: float = 1.0) -> float:
+	return word_speed(round_index, float(diff.get("diff_speed", 1.0)), hero_slow_mul(hero), ult_slow_mul)
 
 
 static func word_half_w(word: String) -> float:
@@ -393,9 +445,10 @@ static func combo_bonus(combo: int) -> int:
 	return SCORE_COMBO_STEP * maxi(combo, 0)
 
 
-static func round_points(perfect: bool, combo_before: int, score_mul: float) -> int:
+static func round_points(perfect: bool, combo_before: int, score_mul: float, ult_mul: float = 1.0) -> int:
+	# base raw -> × hero.score_mul -> × ult multiplier (blaze 1.5) -> round() half-up -> int
 	var raw: int = SCORE_CORRECT + (SCORE_PERFECT if perfect else 0) + combo_bonus(combo_before)
-	return int(round(float(raw) * score_mul))
+	return int(round(float(raw) * score_mul * ult_mul))
 
 
 static func apply_wrong(score: int) -> int:
@@ -461,6 +514,26 @@ static func voice_cooldown(event: String) -> float:
 
 static func voice_rel_path(hero_id: String, event: String) -> String:
 	return "res://audio/voice/%s/%s.wav" % [hero_id, event]
+
+
+static func hero_ult_name(hero: Dictionary) -> String:
+	return str(hero.get("ult_name", ULT_NAMES.get(str(hero.get("id", "")), "")))
+
+
+static func hero_ult_desc(hero: Dictionary) -> String:
+	return str(hero.get("ult_desc", ""))
+
+
+static func hero_ult_dur(hero: Dictionary) -> float:
+	return float(hero.get("ult_dur", 0.0))
+
+
+static func quote_voice_hero_path(hero_id: String, quote_id: String) -> String:
+	return "res://audio/voice/quotes/%s/%s.wav" % [hero_id, quote_id]
+
+
+static func quote_voice_generic_path(quote_id: String) -> String:
+	return "res://audio/voice/quotes/%s.wav" % quote_id
 
 
 static func fmt_time(t: float) -> String:

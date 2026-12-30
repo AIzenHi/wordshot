@@ -1,0 +1,1950 @@
+{
+ "target_peak_db": -1.5,
+ "items": [
+  {
+   "hero": "blaze",
+   "event": "apollo13_problem",
+   "raw_sec": 1.68,
+   "sec": 1.665,
+   "peak_db": -1.5,
+   "rms_db": -18.38,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "beauty_beast_time",
+   "raw_sec": 1.6,
+   "sec": 1.595,
+   "peak_db": -1.5,
+   "rms_db": -12.39,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "bttf_roads",
+   "raw_sec": 2.24,
+   "sec": 2.235,
+   "peak_db": -1.5,
+   "rms_db": -14.61,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "casablanca_kid",
+   "raw_sec": 1.52,
+   "sec": 1.51,
+   "peak_db": -1.5,
+   "rms_db": -14.66,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "casablanca_paris",
+   "raw_sec": 1.36,
+   "sec": 1.355,
+   "peak_db": -1.5,
+   "rms_db": -14.38,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "cinderella_makes",
+   "raw_sec": 2.8,
+   "sec": 2.795,
+   "peak_db": -1.5,
+   "rms_db": -15.69,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "dark_knight_serious",
+   "raw_sec": 1.44,
+   "sec": 1.425,
+   "peak_db": -1.5,
+   "rms_db": -16.74,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "et_home",
+   "raw_sec": 1.76,
+   "sec": 0.865,
+   "peak_db": -1.5,
+   "rms_db": -12.44,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "frozen_go",
+   "raw_sec": 1.04,
+   "sec": 1.01,
+   "peak_db": -1.5,
+   "rms_db": -12.09,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "godfather_refuse",
+   "raw_sec": 2.24,
+   "sec": 2.185,
+   "peak_db": -1.5,
+   "rms_db": -12.57,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "gone_wind_day",
+   "raw_sec": 2.8,
+   "sec": 2.705,
+   "peak_db": -1.5,
+   "rms_db": -12.92,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "gump_chocolates",
+   "raw_sec": 2.16,
+   "sec": 2.105,
+   "peak_db": -1.5,
+   "rms_db": -16.65,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "gump_does",
+   "raw_sec": 2.0,
+   "sec": 2.0,
+   "peak_db": -1.5,
+   "rms_db": -13.72,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "hunger_games_odds",
+   "raw_sec": 2.4,
+   "sec": 2.395,
+   "peak_db": -1.5,
+   "rms_db": -11.99,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "jaws_boat",
+   "raw_sec": 1.68,
+   "sec": 1.245,
+   "peak_db": -1.5,
+   "rms_db": -12.5,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "jurassic_way",
+   "raw_sec": 1.2,
+   "sec": 1.19,
+   "peak_db": -1.5,
+   "rms_db": -13.58,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "kungfu_panda_ingredient",
+   "raw_sec": 1.68,
+   "sec": 1.675,
+   "peak_db": -1.5,
+   "rms_db": -13.53,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "lion_king_hurt",
+   "raw_sec": 1.2,
+   "sec": 1.195,
+   "peak_db": -1.5,
+   "rms_db": -16.99,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "lotr_walk",
+   "raw_sec": 1.92,
+   "sec": 1.92,
+   "peak_db": -1.5,
+   "rms_db": -13.79,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "matrix_spoon",
+   "raw_sec": 1.2,
+   "sec": 1.175,
+   "peak_db": -1.5,
+   "rms_db": -14.89,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "nemo_food",
+   "raw_sec": 2.72,
+   "sec": 2.085,
+   "peak_db": -1.5,
+   "rms_db": -17.51,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "nemo_swimming",
+   "raw_sec": 1.2,
+   "sec": 0.81,
+   "peak_db": -1.5,
+   "rms_db": -13.76,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "ratatouille_cook",
+   "raw_sec": 1.36,
+   "sec": 1.355,
+   "peak_db": -1.5,
+   "rms_db": -13.48,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "shawshank_hope",
+   "raw_sec": 3.36,
+   "sec": 2.75,
+   "peak_db": -1.5,
+   "rms_db": -16.09,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "sixth_sense_dead",
+   "raw_sec": 1.36,
+   "sec": 1.305,
+   "peak_db": -1.5,
+   "rms_db": -15.06,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "spiderman_responsibility",
+   "raw_sec": 2.16,
+   "sec": 2.16,
+   "peak_db": -1.5,
+   "rms_db": -15.23,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "star_wars_father",
+   "raw_sec": 1.6,
+   "sec": 1.59,
+   "peak_db": -1.5,
+   "rms_db": -15.97,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "star_wars_force",
+   "raw_sec": 1.44,
+   "sec": 1.365,
+   "peak_db": -1.5,
+   "rms_db": -14.54,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "terminator_back",
+   "raw_sec": 1.12,
+   "sec": 1.05,
+   "peak_db": -1.5,
+   "rms_db": -13.14,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "titanic_world",
+   "raw_sec": 1.52,
+   "sec": 1.515,
+   "peak_db": -1.5,
+   "rms_db": -13.53,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "top_gun_speed",
+   "raw_sec": 2.96,
+   "sec": 2.955,
+   "peak_db": -1.5,
+   "rms_db": -14.93,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "toy_story_beyond",
+   "raw_sec": 2.08,
+   "sec": 2.005,
+   "peak_db": -1.5,
+   "rms_db": -15.03,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "truman_morning",
+   "raw_sec": 4.32,
+   "sec": 3.605,
+   "peak_db": -1.5,
+   "rms_db": -18.31,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "wizard_oz_home",
+   "raw_sec": 1.52,
+   "sec": 1.515,
+   "peak_db": -1.5,
+   "rms_db": -14.21,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "wizard_oz_kansas",
+   "raw_sec": 3.44,
+   "sec": 3.065,
+   "peak_db": -1.5,
+   "rms_db": -15.94,
+   "ok": true
+  },
+  {
+   "hero": "blaze",
+   "event": "zootopia_hustle",
+   "raw_sec": 2.16,
+   "sec": 2.065,
+   "peak_db": -1.5,
+   "rms_db": -16.98,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "apollo13_problem",
+   "raw_sec": 1.84,
+   "sec": 1.84,
+   "peak_db": -1.5,
+   "rms_db": -16.91,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "beauty_beast_time",
+   "raw_sec": 1.44,
+   "sec": 1.385,
+   "peak_db": -1.5,
+   "rms_db": -14.92,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "bttf_roads",
+   "raw_sec": 2.16,
+   "sec": 2.16,
+   "peak_db": -1.5,
+   "rms_db": -16.87,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "casablanca_kid",
+   "raw_sec": 1.44,
+   "sec": 1.205,
+   "peak_db": -1.5,
+   "rms_db": -15.02,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "casablanca_paris",
+   "raw_sec": 1.44,
+   "sec": 1.44,
+   "peak_db": -1.5,
+   "rms_db": -14.43,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "cinderella_makes",
+   "raw_sec": 1.52,
+   "sec": 1.51,
+   "peak_db": -1.5,
+   "rms_db": -14.18,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "dark_knight_serious",
+   "raw_sec": 1.12,
+   "sec": 1.12,
+   "peak_db": -1.5,
+   "rms_db": -17.09,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "et_home",
+   "raw_sec": 1.68,
+   "sec": 1.645,
+   "peak_db": -1.5,
+   "rms_db": -17.03,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "frozen_go",
+   "raw_sec": 1.2,
+   "sec": 1.2,
+   "peak_db": -1.5,
+   "rms_db": -15.6,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "godfather_refuse",
+   "raw_sec": 2.56,
+   "sec": 2.105,
+   "peak_db": -1.5,
+   "rms_db": -14.51,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "gone_wind_day",
+   "raw_sec": 2.16,
+   "sec": 2.045,
+   "peak_db": -1.5,
+   "rms_db": -16.1,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "gump_chocolates",
+   "raw_sec": 1.76,
+   "sec": 1.755,
+   "peak_db": -1.5,
+   "rms_db": -15.7,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "gump_does",
+   "raw_sec": 1.68,
+   "sec": 1.68,
+   "peak_db": -1.5,
+   "rms_db": -16.22,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "hunger_games_odds",
+   "raw_sec": 1.92,
+   "sec": 1.915,
+   "peak_db": -1.5,
+   "rms_db": -16.29,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "jaws_boat",
+   "raw_sec": 1.04,
+   "sec": 1.035,
+   "peak_db": -1.5,
+   "rms_db": -15.03,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "jurassic_way",
+   "raw_sec": 1.44,
+   "sec": 0.805,
+   "peak_db": -1.5,
+   "rms_db": -14.49,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "kungfu_panda_ingredient",
+   "raw_sec": 1.6,
+   "sec": 1.565,
+   "peak_db": -1.5,
+   "rms_db": -13.74,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "lion_king_hurt",
+   "raw_sec": 1.52,
+   "sec": 0.85,
+   "peak_db": -1.5,
+   "rms_db": -18.98,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "lotr_walk",
+   "raw_sec": 2.16,
+   "sec": 2.045,
+   "peak_db": -1.5,
+   "rms_db": -14.29,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "matrix_spoon",
+   "raw_sec": 0.72,
+   "sec": 0.715,
+   "peak_db": -1.5,
+   "rms_db": -15.02,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "nemo_food",
+   "raw_sec": 2.24,
+   "sec": 2.235,
+   "peak_db": -1.5,
+   "rms_db": -17.97,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "nemo_swimming",
+   "raw_sec": 2.32,
+   "sec": 0.885,
+   "peak_db": -1.5,
+   "rms_db": -16.14,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "ratatouille_cook",
+   "raw_sec": 1.28,
+   "sec": 1.205,
+   "peak_db": -1.5,
+   "rms_db": -14.17,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "shawshank_hope",
+   "raw_sec": 2.8,
+   "sec": 2.8,
+   "peak_db": -1.5,
+   "rms_db": -17.11,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "sixth_sense_dead",
+   "raw_sec": 1.04,
+   "sec": 1.01,
+   "peak_db": -1.5,
+   "rms_db": -16.34,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "spiderman_responsibility",
+   "raw_sec": 2.88,
+   "sec": 2.865,
+   "peak_db": -1.5,
+   "rms_db": -18.18,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "star_wars_father",
+   "raw_sec": 1.2,
+   "sec": 1.15,
+   "peak_db": -1.5,
+   "rms_db": -15.04,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "star_wars_force",
+   "raw_sec": 2.24,
+   "sec": 2.065,
+   "peak_db": -1.5,
+   "rms_db": -17.59,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "terminator_back",
+   "raw_sec": 2.38,
+   "sec": 0.97,
+   "peak_db": -1.5,
+   "rms_db": -15.61,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "titanic_world",
+   "raw_sec": 1.6,
+   "sec": 1.225,
+   "peak_db": -1.5,
+   "rms_db": -15.82,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "top_gun_speed",
+   "raw_sec": 2.88,
+   "sec": 2.37,
+   "peak_db": -1.5,
+   "rms_db": -16.49,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "toy_story_beyond",
+   "raw_sec": 1.92,
+   "sec": 1.92,
+   "peak_db": -1.5,
+   "rms_db": -15.7,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "truman_morning",
+   "raw_sec": 2.64,
+   "sec": 2.635,
+   "peak_db": -1.5,
+   "rms_db": -17.73,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "wizard_oz_home",
+   "raw_sec": 1.2,
+   "sec": 1.19,
+   "peak_db": -1.5,
+   "rms_db": -15.36,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "wizard_oz_kansas",
+   "raw_sec": 2.96,
+   "sec": 2.955,
+   "peak_db": -1.5,
+   "rms_db": -17.29,
+   "ok": true
+  },
+  {
+   "hero": "echo",
+   "event": "zootopia_hustle",
+   "raw_sec": 1.6,
+   "sec": 1.21,
+   "peak_db": -1.5,
+   "rms_db": -19.11,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "apollo13_problem",
+   "raw_sec": 1.28,
+   "sec": 1.25,
+   "peak_db": -1.5,
+   "rms_db": -14.81,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "beauty_beast_time",
+   "raw_sec": 1.52,
+   "sec": 1.51,
+   "peak_db": -1.5,
+   "rms_db": -15.97,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "bttf_roads",
+   "raw_sec": 1.84,
+   "sec": 1.825,
+   "peak_db": -1.5,
+   "rms_db": -13.09,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "casablanca_kid",
+   "raw_sec": 1.12,
+   "sec": 1.085,
+   "peak_db": -1.5,
+   "rms_db": -13.08,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "casablanca_paris",
+   "raw_sec": 1.2,
+   "sec": 1.125,
+   "peak_db": -1.5,
+   "rms_db": -16.09,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "cinderella_makes",
+   "raw_sec": 2.4,
+   "sec": 2.4,
+   "peak_db": -1.5,
+   "rms_db": -15.02,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "dark_knight_serious",
+   "raw_sec": 1.28,
+   "sec": 1.025,
+   "peak_db": -1.5,
+   "rms_db": -14.99,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "et_home",
+   "raw_sec": 1.2,
+   "sec": 1.195,
+   "peak_db": -1.5,
+   "rms_db": -16.4,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "frozen_go",
+   "raw_sec": 0.64,
+   "sec": 0.625,
+   "peak_db": -1.5,
+   "rms_db": -14.44,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "godfather_refuse",
+   "raw_sec": 2.88,
+   "sec": 2.875,
+   "peak_db": -1.5,
+   "rms_db": -13.67,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "gone_wind_day",
+   "raw_sec": 1.76,
+   "sec": 1.76,
+   "peak_db": -1.5,
+   "rms_db": -13.24,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "gump_chocolates",
+   "raw_sec": 2.16,
+   "sec": 2.085,
+   "peak_db": -1.5,
+   "rms_db": -16.23,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "gump_does",
+   "raw_sec": 2.96,
+   "sec": 2.87,
+   "peak_db": -1.5,
+   "rms_db": -19.13,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "hunger_games_odds",
+   "raw_sec": 1.92,
+   "sec": 1.905,
+   "peak_db": -1.5,
+   "rms_db": -14.15,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "jaws_boat",
+   "raw_sec": 1.2,
+   "sec": 1.165,
+   "peak_db": -1.5,
+   "rms_db": -12.72,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "jurassic_way",
+   "raw_sec": 1.04,
+   "sec": 1.03,
+   "peak_db": -1.5,
+   "rms_db": -16.63,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "kungfu_panda_ingredient",
+   "raw_sec": 1.52,
+   "sec": 1.465,
+   "peak_db": -1.5,
+   "rms_db": -16.81,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "lion_king_hurt",
+   "raw_sec": 0.96,
+   "sec": 0.955,
+   "peak_db": -1.5,
+   "rms_db": -14.76,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "lotr_walk",
+   "raw_sec": 2.0,
+   "sec": 1.99,
+   "peak_db": -1.5,
+   "rms_db": -15.04,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "matrix_spoon",
+   "raw_sec": 1.12,
+   "sec": 1.09,
+   "peak_db": -1.5,
+   "rms_db": -11.61,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "nemo_food",
+   "raw_sec": 1.52,
+   "sec": 1.485,
+   "peak_db": -1.5,
+   "rms_db": -13.44,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "nemo_swimming",
+   "raw_sec": 1.92,
+   "sec": 1.05,
+   "peak_db": -1.5,
+   "rms_db": -13.34,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "ratatouille_cook",
+   "raw_sec": 1.04,
+   "sec": 1.035,
+   "peak_db": -1.5,
+   "rms_db": -12.75,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "shawshank_hope",
+   "raw_sec": 3.2,
+   "sec": 3.2,
+   "peak_db": -1.5,
+   "rms_db": -16.9,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "sixth_sense_dead",
+   "raw_sec": 1.6,
+   "sec": 1.6,
+   "peak_db": -1.5,
+   "rms_db": -14.22,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "spiderman_responsibility",
+   "raw_sec": 2.64,
+   "sec": 2.635,
+   "peak_db": -1.5,
+   "rms_db": -15.82,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "star_wars_father",
+   "raw_sec": 1.2,
+   "sec": 1.195,
+   "peak_db": -1.5,
+   "rms_db": -16.34,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "star_wars_force",
+   "raw_sec": 1.2,
+   "sec": 1.195,
+   "peak_db": -1.5,
+   "rms_db": -13.97,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "terminator_back",
+   "raw_sec": 1.2,
+   "sec": 1.195,
+   "peak_db": -1.5,
+   "rms_db": -12.69,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "titanic_world",
+   "raw_sec": 1.28,
+   "sec": 1.245,
+   "peak_db": -1.5,
+   "rms_db": -19.44,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "top_gun_speed",
+   "raw_sec": 2.4,
+   "sec": 2.39,
+   "peak_db": -1.5,
+   "rms_db": -12.82,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "toy_story_beyond",
+   "raw_sec": 1.84,
+   "sec": 1.825,
+   "peak_db": -1.5,
+   "rms_db": -11.74,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "truman_morning",
+   "raw_sec": 2.64,
+   "sec": 2.085,
+   "peak_db": -1.5,
+   "rms_db": -13.95,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "wizard_oz_home",
+   "raw_sec": 1.28,
+   "sec": 1.25,
+   "peak_db": -1.5,
+   "rms_db": -14.5,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "wizard_oz_kansas",
+   "raw_sec": 2.96,
+   "sec": 2.77,
+   "peak_db": -1.5,
+   "rms_db": -13.57,
+   "ok": true
+  },
+  {
+   "hero": "luna",
+   "event": "zootopia_hustle",
+   "raw_sec": 1.76,
+   "sec": 1.63,
+   "peak_db": -1.5,
+   "rms_db": -17.3,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "apollo13_problem",
+   "raw_sec": 1.76,
+   "sec": 1.755,
+   "peak_db": -1.5,
+   "rms_db": -16.41,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "beauty_beast_time",
+   "raw_sec": 1.44,
+   "sec": 1.29,
+   "peak_db": -1.5,
+   "rms_db": -15.72,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "bttf_roads",
+   "raw_sec": 2.32,
+   "sec": 2.29,
+   "peak_db": -1.5,
+   "rms_db": -14.0,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "casablanca_kid",
+   "raw_sec": 1.76,
+   "sec": 1.76,
+   "peak_db": -1.5,
+   "rms_db": -16.06,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "casablanca_paris",
+   "raw_sec": 2.08,
+   "sec": 2.075,
+   "peak_db": -1.5,
+   "rms_db": -16.39,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "cinderella_makes",
+   "raw_sec": 2.56,
+   "sec": 2.55,
+   "peak_db": -1.5,
+   "rms_db": -17.77,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "dark_knight_serious",
+   "raw_sec": 1.2,
+   "sec": 1.19,
+   "peak_db": -1.5,
+   "rms_db": -13.05,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "et_home",
+   "raw_sec": 0.96,
+   "sec": 0.955,
+   "peak_db": -1.5,
+   "rms_db": -15.45,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "frozen_go",
+   "raw_sec": 0.64,
+   "sec": 0.63,
+   "peak_db": -1.5,
+   "rms_db": -13.28,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "godfather_refuse",
+   "raw_sec": 2.24,
+   "sec": 2.23,
+   "peak_db": -1.5,
+   "rms_db": -14.07,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "gone_wind_day",
+   "raw_sec": 2.24,
+   "sec": 2.235,
+   "peak_db": -1.5,
+   "rms_db": -15.17,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "gump_chocolates",
+   "raw_sec": 2.48,
+   "sec": 2.48,
+   "peak_db": -1.5,
+   "rms_db": -16.63,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "gump_does",
+   "raw_sec": 2.08,
+   "sec": 2.08,
+   "peak_db": -1.5,
+   "rms_db": -15.42,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "hunger_games_odds",
+   "raw_sec": 2.08,
+   "sec": 2.075,
+   "peak_db": -1.5,
+   "rms_db": -18.35,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "jaws_boat",
+   "raw_sec": 1.68,
+   "sec": 1.675,
+   "peak_db": -1.5,
+   "rms_db": -13.93,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "jurassic_way",
+   "raw_sec": 1.12,
+   "sec": 1.115,
+   "peak_db": -1.5,
+   "rms_db": -15.42,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "kungfu_panda_ingredient",
+   "raw_sec": 1.84,
+   "sec": 1.705,
+   "peak_db": -1.5,
+   "rms_db": -13.78,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "lion_king_hurt",
+   "raw_sec": 1.04,
+   "sec": 1.035,
+   "peak_db": -1.5,
+   "rms_db": -16.36,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "lotr_walk",
+   "raw_sec": 2.16,
+   "sec": 2.16,
+   "peak_db": -1.5,
+   "rms_db": -17.11,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "matrix_spoon",
+   "raw_sec": 1.44,
+   "sec": 1.425,
+   "peak_db": -1.5,
+   "rms_db": -14.33,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "nemo_food",
+   "raw_sec": 1.6,
+   "sec": 1.6,
+   "peak_db": -1.5,
+   "rms_db": -16.73,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "nemo_swimming",
+   "raw_sec": 1.2,
+   "sec": 0.985,
+   "peak_db": -1.5,
+   "rms_db": -14.98,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "ratatouille_cook",
+   "raw_sec": 1.36,
+   "sec": 1.35,
+   "peak_db": -1.5,
+   "rms_db": -13.98,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "shawshank_hope",
+   "raw_sec": 2.72,
+   "sec": 2.69,
+   "peak_db": -1.5,
+   "rms_db": -16.97,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "sixth_sense_dead",
+   "raw_sec": 1.2,
+   "sec": 1.195,
+   "peak_db": -1.5,
+   "rms_db": -14.51,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "spiderman_responsibility",
+   "raw_sec": 2.56,
+   "sec": 2.56,
+   "peak_db": -1.5,
+   "rms_db": -16.07,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "star_wars_father",
+   "raw_sec": 1.04,
+   "sec": 1.035,
+   "peak_db": -1.5,
+   "rms_db": -17.62,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "star_wars_force",
+   "raw_sec": 1.84,
+   "sec": 1.545,
+   "peak_db": -1.5,
+   "rms_db": -14.79,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "terminator_back",
+   "raw_sec": 1.12,
+   "sec": 1.085,
+   "peak_db": -1.5,
+   "rms_db": -13.33,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "titanic_world",
+   "raw_sec": 1.36,
+   "sec": 1.355,
+   "peak_db": -1.5,
+   "rms_db": -15.36,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "top_gun_speed",
+   "raw_sec": 3.68,
+   "sec": 3.085,
+   "peak_db": -1.5,
+   "rms_db": -17.6,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "toy_story_beyond",
+   "raw_sec": 1.76,
+   "sec": 1.76,
+   "peak_db": -1.5,
+   "rms_db": -15.69,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "truman_morning",
+   "raw_sec": 2.64,
+   "sec": 2.49,
+   "peak_db": -1.5,
+   "rms_db": -15.01,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "wizard_oz_home",
+   "raw_sec": 1.6,
+   "sec": 1.595,
+   "peak_db": -1.5,
+   "rms_db": -15.72,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "wizard_oz_kansas",
+   "raw_sec": 3.36,
+   "sec": 3.355,
+   "peak_db": -1.5,
+   "rms_db": -15.25,
+   "ok": true
+  },
+  {
+   "hero": "mira",
+   "event": "zootopia_hustle",
+   "raw_sec": 1.44,
+   "sec": 1.435,
+   "peak_db": -1.5,
+   "rms_db": -17.15,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "apollo13_problem",
+   "raw_sec": 1.68,
+   "sec": 1.665,
+   "peak_db": -1.5,
+   "rms_db": -17.3,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "beauty_beast_time",
+   "raw_sec": 1.52,
+   "sec": 1.425,
+   "peak_db": -1.5,
+   "rms_db": -12.4,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "bttf_roads",
+   "raw_sec": 2.56,
+   "sec": 2.56,
+   "peak_db": -1.5,
+   "rms_db": -14.61,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "casablanca_kid",
+   "raw_sec": 1.6,
+   "sec": 1.465,
+   "peak_db": -1.5,
+   "rms_db": -13.25,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "casablanca_paris",
+   "raw_sec": 1.36,
+   "sec": 1.345,
+   "peak_db": -1.5,
+   "rms_db": -15.84,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "cinderella_makes",
+   "raw_sec": 2.0,
+   "sec": 2.0,
+   "peak_db": -1.5,
+   "rms_db": -13.83,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "dark_knight_serious",
+   "raw_sec": 1.04,
+   "sec": 1.015,
+   "peak_db": -1.5,
+   "rms_db": -14.83,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "et_home",
+   "raw_sec": 0.88,
+   "sec": 0.88,
+   "peak_db": -1.5,
+   "rms_db": -12.42,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "frozen_go",
+   "raw_sec": 0.72,
+   "sec": 0.605,
+   "peak_db": -1.5,
+   "rms_db": -13.82,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "godfather_refuse",
+   "raw_sec": 2.24,
+   "sec": 2.215,
+   "peak_db": -1.5,
+   "rms_db": -15.79,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "gone_wind_day",
+   "raw_sec": 2.72,
+   "sec": 2.705,
+   "peak_db": -1.5,
+   "rms_db": -16.02,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "gump_chocolates",
+   "raw_sec": 1.76,
+   "sec": 1.745,
+   "peak_db": -1.5,
+   "rms_db": -16.94,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "gump_does",
+   "raw_sec": 2.32,
+   "sec": 2.315,
+   "peak_db": -1.5,
+   "rms_db": -16.73,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "hunger_games_odds",
+   "raw_sec": 2.0,
+   "sec": 2.0,
+   "peak_db": -1.5,
+   "rms_db": -14.15,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "jaws_boat",
+   "raw_sec": 1.28,
+   "sec": 1.225,
+   "peak_db": -1.5,
+   "rms_db": -15.55,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "jurassic_way",
+   "raw_sec": 1.6,
+   "sec": 1.185,
+   "peak_db": -1.5,
+   "rms_db": -13.81,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "kungfu_panda_ingredient",
+   "raw_sec": 1.76,
+   "sec": 1.725,
+   "peak_db": -1.5,
+   "rms_db": -16.33,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "lion_king_hurt",
+   "raw_sec": 1.44,
+   "sec": 1.435,
+   "peak_db": -1.5,
+   "rms_db": -16.33,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "lotr_walk",
+   "raw_sec": 2.16,
+   "sec": 2.105,
+   "peak_db": -1.5,
+   "rms_db": -17.77,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "matrix_spoon",
+   "raw_sec": 1.44,
+   "sec": 1.185,
+   "peak_db": -1.5,
+   "rms_db": -13.49,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "nemo_food",
+   "raw_sec": 2.08,
+   "sec": 2.035,
+   "peak_db": -1.5,
+   "rms_db": -17.43,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "nemo_swimming",
+   "raw_sec": 0.96,
+   "sec": 0.955,
+   "peak_db": -1.5,
+   "rms_db": -12.89,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "ratatouille_cook",
+   "raw_sec": 1.52,
+   "sec": 1.045,
+   "peak_db": -1.5,
+   "rms_db": -13.03,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "shawshank_hope",
+   "raw_sec": 4.24,
+   "sec": 4.235,
+   "peak_db": -1.5,
+   "rms_db": -16.65,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "sixth_sense_dead",
+   "raw_sec": 1.92,
+   "sec": 1.085,
+   "peak_db": -1.5,
+   "rms_db": -20.34,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "spiderman_responsibility",
+   "raw_sec": 2.4,
+   "sec": 2.385,
+   "peak_db": -1.5,
+   "rms_db": -15.71,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "star_wars_father",
+   "raw_sec": 1.2,
+   "sec": 1.005,
+   "peak_db": -1.5,
+   "rms_db": -12.17,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "star_wars_force",
+   "raw_sec": 1.52,
+   "sec": 1.41,
+   "peak_db": -1.5,
+   "rms_db": -15.66,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "terminator_back",
+   "raw_sec": 1.76,
+   "sec": 0.985,
+   "peak_db": -1.5,
+   "rms_db": -14.87,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "titanic_world",
+   "raw_sec": 2.16,
+   "sec": 2.155,
+   "peak_db": -1.5,
+   "rms_db": -19.31,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "top_gun_speed",
+   "raw_sec": 2.64,
+   "sec": 2.57,
+   "peak_db": -1.5,
+   "rms_db": -13.5,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "toy_story_beyond",
+   "raw_sec": 2.0,
+   "sec": 1.995,
+   "peak_db": -1.5,
+   "rms_db": -12.85,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "truman_morning",
+   "raw_sec": 2.0,
+   "sec": 1.995,
+   "peak_db": -1.5,
+   "rms_db": -12.75,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "wizard_oz_home",
+   "raw_sec": 1.28,
+   "sec": 1.275,
+   "peak_db": -1.5,
+   "rms_db": -14.09,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "wizard_oz_kansas",
+   "raw_sec": 3.12,
+   "sec": 2.985,
+   "peak_db": -1.5,
+   "rms_db": -17.94,
+   "ok": true
+  },
+  {
+   "hero": "nova",
+   "event": "zootopia_hustle",
+   "raw_sec": 1.52,
+   "sec": 1.465,
+   "peak_db": -1.5,
+   "rms_db": -15.42,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "apollo13_problem",
+   "raw_sec": 1.68,
+   "sec": 1.68,
+   "peak_db": -1.5,
+   "rms_db": -18.01,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "beauty_beast_time",
+   "raw_sec": 1.6,
+   "sec": 1.565,
+   "peak_db": -1.5,
+   "rms_db": -16.74,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "bttf_roads",
+   "raw_sec": 2.56,
+   "sec": 2.545,
+   "peak_db": -1.5,
+   "rms_db": -17.75,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "casablanca_kid",
+   "raw_sec": 1.28,
+   "sec": 1.25,
+   "peak_db": -1.5,
+   "rms_db": -16.26,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "casablanca_paris",
+   "raw_sec": 1.28,
+   "sec": 1.225,
+   "peak_db": -1.5,
+   "rms_db": -16.91,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "cinderella_makes",
+   "raw_sec": 2.32,
+   "sec": 2.315,
+   "peak_db": -1.5,
+   "rms_db": -15.55,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "dark_knight_serious",
+   "raw_sec": 1.12,
+   "sec": 1.105,
+   "peak_db": -1.5,
+   "rms_db": -17.37,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "et_home",
+   "raw_sec": 1.92,
+   "sec": 0.885,
+   "peak_db": -1.5,
+   "rms_db": -15.34,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "frozen_go",
+   "raw_sec": 0.64,
+   "sec": 0.605,
+   "peak_db": -1.5,
+   "rms_db": -18.12,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "godfather_refuse",
+   "raw_sec": 2.56,
+   "sec": 2.545,
+   "peak_db": -1.5,
+   "rms_db": -20.07,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "gone_wind_day",
+   "raw_sec": 2.64,
+   "sec": 2.605,
+   "peak_db": -1.5,
+   "rms_db": -15.8,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "gump_chocolates",
+   "raw_sec": 1.76,
+   "sec": 1.745,
+   "peak_db": -1.5,
+   "rms_db": -17.79,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "gump_does",
+   "raw_sec": 2.08,
+   "sec": 2.08,
+   "peak_db": -1.5,
+   "rms_db": -15.73,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "hunger_games_odds",
+   "raw_sec": 1.84,
+   "sec": 1.835,
+   "peak_db": -1.5,
+   "rms_db": -15.61,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "jaws_boat",
+   "raw_sec": 1.36,
+   "sec": 1.245,
+   "peak_db": -1.5,
+   "rms_db": -15.01,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "jurassic_way",
+   "raw_sec": 0.88,
+   "sec": 0.865,
+   "peak_db": -1.5,
+   "rms_db": -18.32,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "kungfu_panda_ingredient",
+   "raw_sec": 1.68,
+   "sec": 1.625,
+   "peak_db": -1.5,
+   "rms_db": -18.58,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "lion_king_hurt",
+   "raw_sec": 1.12,
+   "sec": 1.065,
+   "peak_db": -1.5,
+   "rms_db": -17.23,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "lotr_walk",
+   "raw_sec": 1.68,
+   "sec": 1.675,
+   "peak_db": -1.5,
+   "rms_db": -16.9,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "matrix_spoon",
+   "raw_sec": 1.04,
+   "sec": 1.005,
+   "peak_db": -1.5,
+   "rms_db": -15.15,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "nemo_food",
+   "raw_sec": 2.32,
+   "sec": 1.365,
+   "peak_db": -1.5,
+   "rms_db": -16.95,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "nemo_swimming",
+   "raw_sec": 1.28,
+   "sec": 1.21,
+   "peak_db": -1.5,
+   "rms_db": -19.7,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "ratatouille_cook",
+   "raw_sec": 2.0,
+   "sec": 0.945,
+   "peak_db": -1.5,
+   "rms_db": -16.77,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "shawshank_hope",
+   "raw_sec": 2.8,
+   "sec": 2.785,
+   "peak_db": -1.5,
+   "rms_db": -19.11,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "sixth_sense_dead",
+   "raw_sec": 1.12,
+   "sec": 1.115,
+   "peak_db": -1.5,
+   "rms_db": -15.8,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "spiderman_responsibility",
+   "raw_sec": 2.4,
+   "sec": 2.365,
+   "peak_db": -1.5,
+   "rms_db": -16.71,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "star_wars_father",
+   "raw_sec": 0.96,
+   "sec": 0.96,
+   "peak_db": -1.5,
+   "rms_db": -15.54,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "star_wars_force",
+   "raw_sec": 1.2,
+   "sec": 1.165,
+   "peak_db": -1.5,
+   "rms_db": -17.56,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "terminator_back",
+   "raw_sec": 1.04,
+   "sec": 1.04,
+   "peak_db": -1.5,
+   "rms_db": -20.14,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "titanic_world",
+   "raw_sec": 1.52,
+   "sec": 1.17,
+   "peak_db": -1.5,
+   "rms_db": -14.45,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "top_gun_speed",
+   "raw_sec": 3.28,
+   "sec": 3.185,
+   "peak_db": -1.5,
+   "rms_db": -16.36,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "toy_story_beyond",
+   "raw_sec": 1.76,
+   "sec": 1.725,
+   "peak_db": -1.5,
+   "rms_db": -15.36,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "truman_morning",
+   "raw_sec": 2.96,
+   "sec": 2.585,
+   "peak_db": -1.5,
+   "rms_db": -16.4,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "wizard_oz_home",
+   "raw_sec": 1.52,
+   "sec": 1.495,
+   "peak_db": -1.5,
+   "rms_db": -16.22,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "wizard_oz_kansas",
+   "raw_sec": 2.72,
+   "sec": 2.21,
+   "peak_db": -1.5,
+   "rms_db": -15.19,
+   "ok": true
+  },
+  {
+   "hero": "volt",
+   "event": "zootopia_hustle",
+   "raw_sec": 1.36,
+   "sec": 1.33,
+   "peak_db": -1.5,
+   "rms_db": -17.84,
+   "ok": true
+  }
+ ],
+ "bad": []
+}

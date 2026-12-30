@@ -7,6 +7,7 @@ const Cfg = preload("res://scripts/game_config.gd")
 const Quotes = preload("res://scripts/quotes_data.gd")
 const Fonts = preload("res://scripts/fonts.gd")
 const MuseRigScript = preload("res://scripts/player_rig.gd")
+const FirstPersonRigScript = preload("res://scripts/first_person_rig.gd")
 const UIScript = preload("res://scripts/ui.gd")
 const VoiceMgrScript = preload("res://scripts/voice_mgr.gd")
 const SelfTestScript = preload("res://scripts/selftest.gd")
@@ -123,14 +124,19 @@ var _bgm_streams: Dictionary = {}
 var bgm_streams_loaded: int = 0
 var sfx: Dictionary = {}
 var sfx_counts: Dictionary = {}
+var sfx_missing: Array = []
+var sfx_calls: Dictionary = {}          # every play_sfx attempt incl. missing files (logic tests)
 var last_sfx: String = ""
 var voice: VoiceMgrScript = null
 # P1: full English line read by a clear narrator voice after a correct answer
 var quote_player: AudioStreamPlayer
 var quote_cache: Dictionary = {}
-var _pending_quote: Dictionary = {}     # {"id", "t"} -> starts when the hero cue winds down
-var _quote_played_once: Dictionary = {} # session-only: quotes whose English line already played
 var _quote_play_counts: Dictionary = {}
+var quote_path_used: String = ""         # last quote path resolved (hero or generic)
+var quote_stream_path: String = ""       # AudioStream.resource_path of the loaded stream (selftest)
+var quote_len: float = 0.0               # length of the current round's quote line (0 = none)
+var quote_is_hero_voice: bool = false    # true when the hero-specific read was used
+var _quote_stream_cache_hero: Dictionary = {}
 var music_on := true
 var sfx_on := true
 var voice_on := true
@@ -145,12 +151,58 @@ var gate_ring_mat: StandardMaterial3D
 var particles_root: Node3D
 var dust: Array = []
 var muse_rig: Node3D
-var gun_root: Node3D
-var gun_muzzle: OmniLight3D
-var gun_flash: MeshInstance3D
-var gun_flash_mat: StandardMaterial3D
+var gun_root: Node3D                     # == first_person_rig.gun (kept for convenience)
+var fp_rig: Node3D                       # scripts/first_person_rig.gd
 var gun_trail: MeshInstance3D
+var gun_trail_mat: StandardMaterial3D
+var gun_trail2: MeshInstance3D
+var gun_trail2_mat: StandardMaterial3D
 var gun_sway := Vector2.ZERO
+# ---- v2 feel / juice state
+var hitstop_t: float = 0.0              # seconds of logic freeze (real time)
+var bullet_t: float = 0.0               # PERFECT bullet-time remaining (real time)
+var time_scale_mul: float = 1.0         # gameplay speed multiplier (0.25 during bullet time, 1.0 otherwise)
+var fov_pulse: float = 0.0              # extra FOV degrees, decays to 0
+var hitmarker_t: float = 0.0
+var hitmarker_kind: String = ""
+var hitmarker_count: int = 0
+var floater_count: int = 0
+var fx_list: Array = []                 # FX nodes (letters, rings, fragments): self-reaped
+var hover_word_idx: int = -1
+var last_hit_pos: Vector3 = Vector3.ZERO
+var last_shot_dir: Vector3 = Vector3(0, 0, -1)
+var last_shot_origin: Vector3 = Vector3.ZERO
+var last_tracer_dist: float = 0.0
+# ---- still moment
+var still_active: bool = false
+var still_quote_id: String = ""
+var still_has_image: bool = false
+var still_t: float = 0.0
+var still_dur: float = 1.8
+var still_texture: Texture2D = null
+var _still_cache: Dictionary = {}
+var still_fallback_shown: bool = false
+# ---- ultimate state
+var ult_energy: int = 0
+var ult_active_id: String = ""
+var ult_time_left: float = 0.0
+var ult_dur: float = 0.0
+var ult_cast_lock: float = 0.0
+var ult_cutin_t: float = 0.0
+var ult_cutin_dur: float = 1.25
+var ult_cast_count: int = 0
+var ult_round_score_mul: float = 1.0    # blaze: 1.5 for the round in which the ult was cast
+var ult_bolt_gold: bool = false         # volt: golden arc tracer flag
+var ult_ready_announced: bool = false
+var ult_hud_prompt: bool = false
+# ---- reload sfx staging
+var reload_sfx_in_done: bool = false
+var reload_sfx_rack_done: bool = false
+var _mira_cap_applied: bool = false
+var _echo_cap_applied: bool = false
+var last_energy_gain: int = 0
+var _last_hit_kind: String = ""
+var _rng := RandomNumberGenerator.new()
 var ui: CanvasLayer
 var _asset_cache: Dictionary = {}
 var _theme_mats: Array = []
@@ -227,7 +279,7 @@ func _process(delta: float) -> void:
 			refresh_visuals(dt, false)
 			_start_bgm("title")
 		GameState.PLAY:
-			advance(dt)
+			advance(dt, true)
 		GameState.PAUSED:
 			pause_time += dt
 			_tick_audio(dt)
@@ -270,6 +322,10 @@ func _exit_tree() -> void:
 		muse_rig.muse = null
 	_clear_words()
 	_clear_particles()
+	_clear_fx()
+	if fp_rig != null and is_instance_valid(fp_rig):
+		fp_rig.clear_transient()
+	_still_cache.clear()
 	for k in _asset_cache.keys():
 		var n = _asset_cache[k]
 		if n != null and n is Node and is_instance_valid(n):
@@ -490,7 +546,7 @@ func _build_world() -> void:
 	add_child(word_root)
 	_build_muse()
 	_build_camera()
-	_build_gun()
+	_build_fp_rig()
 
 
 func _setup_environment() -> void:
@@ -743,61 +799,14 @@ func _build_camera() -> void:
 	_apply_camera(0.0, true)
 
 
-func _build_gun() -> void:
-	# First-person neon pistol in the lower-right corner (child of the camera).
-	gun_root = Node3D.new()
-	gun_root.name = "Gun"
-	camera.add_child(gun_root)
-	gun_root.position = Vector3(0.42, -0.33, -0.70)
-	gun_root.rotation_degrees = Vector3(3.0, -9.0, -4.0)
-	gun_root.scale = Vector3.ONE * 0.90
-	var body_mat := _make_dark(Color(0.085, 0.10, 0.18), 0.72, 0.28)
-	var body_hi := _make_dark(Color(0.20, 0.24, 0.38), 0.65, 0.24)
-	var cyan := _make_neon(Color(0.12, 0.86, 1.0), 1.9)
-	var orange := _make_neon(Color(1.0, 0.55, 0.12), 1.7)
-	# slide / body
-	_add_box(gun_root, Vector3(0.0, 0.045, -0.02), Vector3(0.088, 0.085, 0.36), body_mat, "Slide")
-	_add_box(gun_root, Vector3(0.0, 0.098, -0.03), Vector3(0.060, 0.026, 0.30), body_hi, "SlideTop")
-	# barrel shroud + muzzle
-	_add_box(gun_root, Vector3(0.0, 0.045, -0.255), Vector3(0.062, 0.060, 0.16), body_hi, "Shroud")
-	_add_cyl(gun_root, Vector3(0.0, 0.050, -0.355), 0.026, 0.030, 0.07, body_mat, "Muzzle", 18, Vector3(PI * 0.5, 0.0, 0.0))
-	_add_torus(gun_root, Vector3(0.0, 0.050, -0.390), 0.026, 0.034, cyan, "MuzzleRing", Vector3(PI * 0.5, 0.0, 0.0), 24)
-	# glowing energy strip along the slide, ejection port orange
-	_add_box(gun_root, Vector3(0.046, 0.060, -0.05), Vector3(0.012, 0.030, 0.24), cyan, "GlowStripR")
-	_add_box(gun_root, Vector3(-0.046, 0.060, -0.05), Vector3(0.012, 0.030, 0.24), cyan, "GlowStripL")
-	_add_box(gun_root, Vector3(0.0, 0.112, 0.02), Vector3(0.030, 0.012, 0.10), orange, "TopGlow")
-	_add_box(gun_root, Vector3(0.0, 0.112, -0.20), Vector3(0.020, 0.016, 0.05), cyan, "SightFront")
-	_add_box(gun_root, Vector3(0.0, 0.114, 0.135), Vector3(0.045, 0.018, 0.035), cyan, "SightRear")
-	# grip (angled) + trigger guard + trigger
-	var grip := _add_box(gun_root, Vector3(0.0, -0.085, 0.085), Vector3(0.074, 0.20, 0.095), body_mat, "Grip")
-	grip.rotation_degrees = Vector3(0.30, 0.0, 0.0)
-	var grip_glow := _add_box(gun_root, Vector3(0.038, -0.085, 0.086), Vector3(0.010, 0.14, 0.05), orange, "GripGlow")
-	grip_glow.rotation_degrees = Vector3(0.30, 0.0, 0.0)
-	_add_box(gun_root, Vector3(0.0, -0.030, -0.015), Vector3(0.050, 0.022, 0.11), body_hi, "TriggerGuard")
-	_add_box(gun_root, Vector3(0.0, -0.048, -0.005), Vector3(0.018, 0.05, 0.020), cyan, "Trigger")
-	# magazine well glow (visible as a charge bar)
-	_add_box(gun_root, Vector3(0.0, -0.025, 0.05), Vector3(0.076, 0.03, 0.07), _make_neon(Color(0.9, 0.95, 1.0), 1.2), "MagWell")
-	# muzzle flash: star-shaped additive sprite + point light
-	gun_flash_mat = StandardMaterial3D.new()
-	gun_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	gun_flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	gun_flash_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	gun_flash_mat.albedo_color = Color(1.0, 0.82, 0.45, 1.0)
-	gun_flash_mat.albedo_texture = _glow_tex(Color(1, 1, 1), 0.55)
-	gun_flash_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	gun_flash_mat.billboard_keep_scale = true
-	gun_flash_mat.no_depth_test = true
-	gun_flash = _add_mi(gun_root, quad_mesh(0.22, 0.22), gun_flash_mat, Vector3(0.0, 0.052, -0.43), "MuzzleFlash")
-	gun_flash.visible = false
-	var fl := OmniLight3D.new()
-	fl.name = "MuzzleLight"
-	fl.position = Vector3(0.0, 0.05, -0.50)
-	fl.light_color = Color(1.0, 0.75, 0.45)
-	fl.light_energy = 0.0
-	fl.omni_range = 6.0
-	gun_root.add_child(fl)
-	gun_muzzle = fl
-	# tracer beam: thin additive box from the muzzle toward the hit point
+func _build_fp_rig() -> void:
+	# First-person arms + gloves + hero-themed gun, child of the camera (v2).
+	fp_rig = FirstPersonRigScript.new()
+	camera.add_child(fp_rig)
+	fp_rig.setup(camera, hero)
+	fp_rig.position = Vector3(0, 0, 0)
+	gun_root = fp_rig.gun
+	# tracer beam (thick gradient ray) — lives in world space, re-aimed per shot
 	var trail_mat := StandardMaterial3D.new()
 	trail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	trail_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -805,10 +814,31 @@ func _build_gun() -> void:
 	trail_mat.albedo_color = Color(0.55, 0.90, 1.0, 0.85)
 	trail_mat.albedo_texture = _glow_tex(Color(1, 1, 1))
 	trail_mat.no_depth_test = true
+	gun_trail_mat = trail_mat
 	var tm := BoxMesh.new()
-	tm.size = Vector3(0.022, 0.022, 1.0)
-	gun_trail = _add_mi(camera, tm, trail_mat, Vector3.ZERO, "ShotTrail")
+	tm.size = Vector3(0.045, 0.045, 1.0)
+	gun_trail = MeshInstance3D.new()
+	gun_trail.name = "ShotTracer"
+	gun_trail.mesh = tm
+	gun_trail.material_override = trail_mat
 	gun_trail.visible = false
+	add_child(gun_trail)
+	var trail2_mat := StandardMaterial3D.new()
+	trail2_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	trail2_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	trail2_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	trail2_mat.albedo_color = Color(1.0, 1.0, 1.0, 1.0)
+	trail2_mat.albedo_texture = _glow_tex(Color(1, 1, 1))
+	trail2_mat.no_depth_test = true
+	gun_trail2_mat = trail2_mat
+	var tm2 := BoxMesh.new()
+	tm2.size = Vector3(0.14, 0.14, 1.0)
+	gun_trail2 = MeshInstance3D.new()
+	gun_trail2.name = "ShotTracerGlow"
+	gun_trail2.mesh = tm2
+	gun_trail2.material_override = trail2_mat
+	gun_trail2.visible = false
+	add_child(gun_trail2)
 
 
 func quad_mesh(w: float, h: float) -> QuadMesh:
@@ -861,6 +891,8 @@ func _apply_hero(id: String) -> void:
 		if node != null and node.get_parent() != null:
 			node.get_parent().remove_child(node)
 		muse_rig.set_muse(node, hero.get("accent", Color(0.1, 0.85, 1.0)), hero.get("color", Color(1.0, 0.5, 0.1)))
+	if fp_rig != null:
+		fp_rig.set_hero(hero)
 	if ui != null:
 		ui.apply_hero(hero)
 
@@ -915,8 +947,9 @@ func _setup_audio() -> void:
 			_bgm_streams[str(pair[0])] = st
 			bgm_streams_loaded += 1
 		else:
-			push_error("WordShot: failed to load BGM %s" % str(pair[1]))
+			print("AUDIO_MISSING bgm=%s" % str(pair[1]))
 	sfx = {}
+	sfx_missing = []
 	for n in Cfg.SFX_BASE_VOLUME_DB.keys():
 		var p := AudioStreamPlayer.new()
 		p.name = "SFX_" + str(n)
@@ -926,7 +959,7 @@ func _setup_audio() -> void:
 			p.stream = wav
 			p.volume_db = float(Cfg.SFX_BASE_VOLUME_DB[n])
 		else:
-			push_error("WordShot: failed to load SFX res://audio/sfx/%s.wav" % str(n))
+			sfx_missing.append(str(n))
 		add_child(p)
 		sfx[str(n)] = p
 	voice = VoiceMgrScript.new()
@@ -943,6 +976,8 @@ func _setup_audio() -> void:
 func _on_voice_cue_started(hero_id_v: String, event: String) -> void:
 	if muse_rig != null and hero_id_v == hero_id:
 		muse_rig.pulse_talk()
+	if event == "ult" and ui != null:
+		ui.show_ult_subtitle(Cfg.voice_line(hero_id_v, "ult"))
 
 
 func _audio_selfcheck() -> void:
@@ -950,7 +985,7 @@ func _audio_selfcheck() -> void:
 	for k in sfx.keys():
 		if sfx[k] != null and sfx[k].stream != null:
 			sfx_loaded += 1
-	print("AUDIO_SELFCHECK driver=%s bgm_streams=%d sfx=%d/%d voices_ready=%d quote_voices=%d bus=%d" % [AudioServer.get_driver_name(), bgm_streams_loaded, sfx_loaded, sfx.size(), _count_voice_files(), _count_quote_files(), AudioServer.bus_count])
+	print("AUDIO_SELFCHECK driver=%s bgm_streams=%d sfx=%d/%d voices_ready=%d quote_voices=%d hero_quote_voices=%d cutins=%d stills=%d bus=%d missing_sfx=%s" % [AudioServer.get_driver_name(), bgm_streams_loaded, sfx_loaded, sfx.size(), _count_voice_files(), _count_quote_files(), _count_hero_quote_files(), _count_cutin_files(), _count_still_files(), AudioServer.bus_count, str(sfx_missing)])
 
 
 func _count_voice_files() -> int:
@@ -963,7 +998,7 @@ func _count_voice_files() -> int:
 
 
 func quote_voice_path(quote_id: String) -> String:
-	return "res://audio/voice/quotes/%s.wav" % quote_id
+	return Cfg.quote_voice_generic_path(quote_id)
 
 
 func _count_quote_files() -> int:
@@ -974,73 +1009,107 @@ func _count_quote_files() -> int:
 	return n
 
 
-func _load_quote_stream(quote_id: String) -> AudioStreamWAV:
-	if quote_cache.has(quote_id):
-		return quote_cache[quote_id]
+func _count_hero_quote_files() -> int:
+	var n: int = 0
+	for h in Cfg.HERO_IDS:
+		for q in Quotes.QUOTES:
+			if FileAccess.file_exists(Cfg.quote_voice_hero_path(h, str(q["id"]))):
+				n += 1
+	return n
+
+
+func _count_cutin_files() -> int:
+	var n: int = 0
+	for h in Cfg.HERO_IDS:
+		if FileAccess.file_exists("res://ui/cutins/%s.png" % h):
+			n += 1
+	return n
+
+
+func _count_still_files() -> int:
+	var n: int = 0
+	for q in Quotes.QUOTES:
+		if FileAccess.file_exists(still_path_for(str(q["id"]))):
+			n += 1
+	return n
+
+
+func resolve_quote_voice_path(hero_id_v: String, quote_id: String) -> String:
+	# Hero-specific read wins, unless that hero is marked as fallback or his file is missing.
+	# Generic narrator read is the fallback (always present in v1).
+	var hero_ok: bool = not bool(Cfg.QUOTE_VOICE_FALLBACK.get(hero_id_v, false))
+	if hero_ok:
+		var hp: String = Cfg.quote_voice_hero_path(hero_id_v, quote_id)
+		if FileAccess.file_exists(hp):
+			return hp
+	return Cfg.quote_voice_generic_path(quote_id)
+
+
+func _load_quote_stream(quote_id: String, hero_id_v: String = "") -> AudioStreamWAV:
+	var hid: String = hero_id_v if hero_id_v != "" else hero_id
+	var path: String = resolve_quote_voice_path(hid, quote_id)
+	var key: String = path
+	if quote_cache.has(key):
+		return quote_cache[key]
 	var st: AudioStreamWAV = null
-	var path: String = quote_voice_path(quote_id)
 	if FileAccess.file_exists(path):
 		st = AudioStreamWAV.load_from_file(path)
-	quote_cache[quote_id] = st
+	if st == null and path != Cfg.quote_voice_generic_path(quote_id):
+		# hero file failed to decode -> generic fallback
+		var gp: String = Cfg.quote_voice_generic_path(quote_id)
+		if quote_cache.has(gp):
+			st = quote_cache[gp]
+		elif FileAccess.file_exists(gp):
+			st = AudioStreamWAV.load_from_file(gp)
+	quote_cache[key] = st
 	return st
 
 
-func _queue_quote_voice(q: Dictionary) -> void:
-	# Queue the English narrator line for a correctly answered quote (played after the hero cue).
-	# Session-only: each quote's English line plays the first time it is answered in this launch,
-	# so replays stay snappy and P1 narration never noodles over a well-known line.
+func _play_quote_voice_now(qid: String, q: Dictionary) -> float:
+	# v2: called the instant a correct answer resolves (no 0.55 s delay, no "once per session").
+	# The whole English line plays on the Voice bus (BGM ducked) and nothing may cut it.
 	if q.is_empty():
-		return
-	var qid: String = str(q["id"])
-	if _quote_played_once.has(qid):
-		return
-	if _load_quote_stream(qid) == null:
-		return
-	_pending_quote = {"id": qid, "t": 0.0}
-
-
-func _tick_quote_voice(dt: float) -> void:
-	if _pending_quote.is_empty():
-		return
-	_pending_quote["t"] = float(_pending_quote["t"]) + dt
-	# Let the hero's short reaction line start, then hand the mic to the narrator:
-	# the "correct/perfect" reaction is cut short (0.55 s) so the full English sentence
-	# is heard inside the same feedback beat.
-	if float(_pending_quote["t"]) < 0.55:
-		return
-	if round_phase != RoundPhase.RESOLVED and state == GameState.PLAY:
-		_pending_quote = {}
-		return
-	if voice != null and voice.is_playing() and voice.current_event != "round_start":
-		voice.stop()
-	var qid: String = str(_pending_quote["id"])
-	_pending_quote = {}
-	_play_quote_voice_now(qid)
-
-
-func _play_quote_voice_now(qid: String) -> void:
-	var st: AudioStreamWAV = _load_quote_stream(qid)
+		return 0.0
+	var st: AudioStreamWAV = _load_quote_stream(qid, hero_id)
 	if st == null or quote_player == null:
-		return
+		quote_len = 0.0
+		return 0.0
+	var dur: float = st.get_length()
+	if dur <= 0.0:
+		dur = 1.2
+	quote_len = dur
+	quote_path_used = resolve_quote_voice_path(hero_id, qid)
+	quote_is_hero_voice = quote_path_used == Cfg.quote_voice_hero_path(hero_id, qid)
+	quote_stream_path = str(st.resource_path) if st.resource_path != "" else quote_path_used
 	quote_player.stop()
 	quote_player.stream = st
+	quote_player.volume_db = -1.0
+	quote_player.stream_paused = false
 	quote_player.play()
 	_quote_play_counts[qid] = int(_quote_play_counts.get(qid, 0)) + 1
-	_quote_played_once[qid] = true
-	var q: Dictionary = Quotes.quote_by_id(qid)
-	var line: String = Quotes.answer_in_line(q) if not q.is_empty() else qid
-	var dur: float = st.get_length()
+	# The quote owns the mic: every hero cue (correct/perfect/wrong/...) is dropped until it ends.
+	if voice != null:
+		voice.set_quote_hold(dur + 0.1)
+	var line: String = Quotes.answer_in_line(q)
 	if ui != null:
-		ui.show_subtitle("原声台词", "QUOTE", line, Color(1.0, 0.84, 0.36), dur)
-	# Let the full sentence finish inside the feedback beat before the next round starts.
-	if state == GameState.PLAY and round_phase == RoundPhase.RESOLVED and phase_dur < phase_t + dur + 0.30:
-		phase_dur = phase_t + dur + 0.30
+		ui.show_subtitle(_quote_speaker_label(), "QUOTE", line, hero.get("accent", Color(1.0, 0.84, 0.36)), dur)
+		ui.show_quote_line(line, str(q.get("translation", "")), dur)
+	return dur
+
+
+func _quote_speaker_label() -> String:
+	# "原声台词 QUOTE" kept as the canonical label for selftest/subtitles.
+	return "原声台词"
 
 
 func _stop_quote_voice() -> void:
-	_pending_quote = {}
 	if quote_player != null:
 		quote_player.stop()
+		quote_player.stream = null
+		quote_player.stream_paused = false
+	if voice != null:
+		voice.clear_quote_hold()
+	quote_len = 0.0
 
 
 func _apply_audio_volumes() -> void:
@@ -1130,12 +1199,13 @@ func _tick_voice(dt: float) -> void:
 
 
 func play_sfx(n: String) -> void:
+	sfx_calls[n] = int(sfx_calls.get(n, 0)) + 1
+	last_sfx = n
 	var p: AudioStreamPlayer = sfx.get(n)
 	if p == null or p.stream == null:
 		return
 	if not sfx_on:
 		return
-	last_sfx = n
 	sfx_counts[n] = int(sfx_counts.get(n, 0)) + 1
 	p.volume_db = float(Cfg.SFX_BASE_VOLUME_DB.get(n, -4.0))
 	p.play()
@@ -1284,9 +1354,13 @@ func _enter_title(first: bool = false) -> void:
 	_clear_words()
 	_clear_particles()
 	_reset_run_state()
+	ult_energy = 0
+	_stop_quote_voice()
 	title_time = 0.0
 	_apply_hero(hero_id)
 	_apply_difficulty(difficulty_id)
+	if fp_rig != null:
+		fp_rig.visible = false
 	muse_rig.visible = true
 	muse_rig.set_mode("title")
 	muse_rig.position = MUSE_POS_TITLE
@@ -1439,13 +1513,29 @@ func resume_game() -> void:
 func quit_to_title() -> void:
 	if state == GameState.PAUSED:
 		ui.show_pause(false)
+	_safe_reset_time()
+	_clear_ult_state()
+	_clear_still()
+	_clear_fx()
+	_stop_quote_voice()
+	if fp_rig != null:
+		fp_rig.clear_transient()
 	_enter_title(false)
 	play_sfx("ui_confirm")
+
+
+func _safe_reset_time() -> void:
+	hitstop_t = 0.0
+	bullet_t = 0.0
+	time_scale_mul = 1.0
+	fov_pulse = 0.0
+	Engine.time_scale = 1.0
 
 
 func restart_run() -> void:
 	if state == GameState.PAUSED:
 		ui.show_pause(false)
+	_safe_reset_time()
 	start_run()
 
 
@@ -1470,7 +1560,8 @@ func _reset_run_state() -> void:
 	words = []
 	if word_root != null:
 		for c in word_root.get_children():
-			c.queue_free()
+			word_root.remove_child(c)
+			c.free()
 	round_index = 0
 	deck = []
 	quote = {}
@@ -1513,13 +1604,54 @@ func _reset_run_state() -> void:
 	hit_flash_t = 0.0
 	shield_flash_t = 0.0
 	words_resolved = false
+	hitstop_t = 0.0
+	bullet_t = 0.0
+	time_scale_mul = 1.0
+	fov_pulse = 0.0
+	hitmarker_t = 0.0
+	hitmarker_kind = ""
+	_last_hit_kind = ""
+	hover_word_idx = -1
+	last_shot_dir = Vector3(0, 0, -1)
+	last_tracer_dist = 0.0
+	_clear_ult_state()
+	_clear_still()
+	_clear_fx()
+	quote_len = 0.0
+	ult_round_score_mul = 1.0
+	ult_bolt_gold = false
+	ult_ready_announced = false
+	reload_sfx_in_done = false
+	reload_sfx_rack_done = false
+	_mira_cap_applied = false
+	_echo_cap_applied = false
+	last_energy_gain = 0
+
+
+func _clear_ult_state() -> void:
+	ult_active_id = ""
+	ult_time_left = 0.0
+	ult_dur = 0.0
+	ult_cast_lock = 0.0
+	ult_cutin_t = 0.0
+	ult_hud_prompt = false
+	if fp_rig != null:
+		fp_rig.set_ult_active(false)
+		fp_rig.clear_transient()
+	if ui != null:
+		ui.set_ult_filter("", false)
+		ui.set_ult_cutin("", 0.0)
 
 
 func start_run(seed_override: int = 0) -> void:
 	state = GameState.PLAY
 	_reset_run_state()
-	_quote_played_once = {}
+	ult_energy = 0
+	ult_cast_lock = 0.0
 	_stop_quote_voice()
+	if fp_rig != null:
+		fp_rig.visible = true
+		fp_rig.clear_transient()
 	if seed_override != 0:
 		rng.seed = seed_override
 	else:
@@ -1535,9 +1667,9 @@ func start_run(seed_override: int = 0) -> void:
 	reload_t = 0.0
 	deck = Quotes.build_round_deck(rng, difficulty_id, Cfg.TOTAL_ROUNDS)
 	prev_best = int(best_scores.get(difficulty_id, 0))
-	muse_rig.visible = true
+	# v2 first-person: the full-body muse is hidden during play (title/select/result still show it)
+	muse_rig.visible = false
 	muse_rig.set_mode("play")
-	muse_rig.position = MUSE_POS_PLAY
 	ui.show_screen("play")
 	ui.clear_transient()
 	ui.show_pause(false)
@@ -1554,9 +1686,18 @@ func start_run(seed_override: int = 0) -> void:
 
 func _start_round(idx: int) -> void:
 	_stop_quote_voice()
+	_clear_still()
+	_clear_fx()
+	ult_round_score_mul = 1.0
+	reload_sfx_in_done = false
+	reload_sfx_rack_done = false
+	if fp_rig != null:
+		fp_rig.clear_transient()
 	round_index = idx
 	quote = deck[idx] if idx < deck.size() else {}
 	round_phase = RoundPhase.INTRO
+	hitstop_t = 0.0
+	fov_pulse = 0.0
 	phase_t = 0.0
 	phase_dur = Cfg.INTRO_TIME
 	round_clean = true
@@ -1571,6 +1712,9 @@ func _start_round(idx: int) -> void:
 	play_sfx("round_start")
 	play_voice_cue(hero_id, "round_start")
 	_spawn_words()
+	for w in words:
+		w["base_speed"] = float(w["speed"])
+	_apply_ult_speed()
 	# keep the spawned panels visible but frozen at the gate during the INTRO beat
 	ui.refresh_hud(self)
 	refresh_visuals(0.0, true)
@@ -1666,8 +1810,8 @@ func _make_word(text: String, is_answer: bool, x: float, y: float, z: float) -> 
 	_add_box(root, Vector3(0.0, half_h - 0.05, 0.03), Vector3(vis_w - 0.14, 0.012, 0.02), _make_neon(Color(1.0, 1.0, 1.0), 1.0), "HiLine")
 	return {
 		"word": text, "is_answer": is_answer, "x": x, "y": y, "z": z, "base_x": x, "base_y": y,
-		"half_w": half_w, "half_h": half_h, "node": root, "label": lbl, "frame_mat": frame_mat,
-		"alive": true, "hit": false, "phase": 0.0, "scroll": 0.0, "speed": 0.0, "seen": false,
+		"half_w": half_w, "half_h": half_h, "vis_half_w": vis_half_w, "vis_h": len_h, "node": root, "label": lbl, "frame_mat": frame_mat,
+		"alive": true, "hit": false, "phase": 0.0, "scroll": 0.0, "speed": 0.0, "seen": false, "locked": false, "hover": false,
 		"bar_mat": frame_mat, "glow_mat": glow_mat, "back_mat": back_mat, "t": 0.0,
 	}
 
@@ -1770,11 +1914,34 @@ func _update_dust(dt: float, t: float) -> void:
 
 # ============================================================ gameplay tick
 
-func advance(dt: float) -> void:
+func advance(dt: float, real_time: bool = false) -> void:
 	# Single deterministic gameplay step (called from _process and directly by selftest).
+	# v2: `dt` is gameplay time; hitstop (real-time, 70 ms) freezes ALL logic advances
+	# (word positions, phase timers, round transitions) while FX keep animating.
+	# PERFECT hits run in bullet time (time_scale_mul = 0.25) driven by real time.
+	if state != GameState.PLAY:
+		return
+	# hitstop: freeze ALL gameplay logic (word flight, phase timers, round advance); only cosmetics run
+	if hitstop_t > 0.0:
+		hitstop_t = maxf(0.0, hitstop_t - dt)
+		cam_kick = maxf(0.0, cam_kick - dt * 5.0)
+		_tick_fx(dt)
+		refresh_visuals(dt, false, true)
+		return
+	if real_time:
+		# bullet-time clock (real seconds)
+		if bullet_t > 0.0:
+			bullet_t = maxf(0.0, bullet_t - dt)
+			time_scale_mul = Cfg.BULLET_TIME_SCALE if bullet_t > 0.0 else 1.0
+			if bullet_t <= 0.0:
+				time_scale_mul = 1.0
+				play_sfx("freeze_out")
+		else:
+			time_scale_mul = 1.0
+		dt = dt * time_scale_mul
 	anim_time += dt
 	_tick_audio(dt)
-	_tick_quote_voice(dt)
+	_tick_ult(dt)
 	ui.tick(dt)
 	match round_phase:
 		RoundPhase.INTRO:
@@ -1851,6 +2018,35 @@ func _update_word_node(w: Dictionary, u: float) -> void:
 	root.position = Vector3(x, float(w["base_y"]) + bob, float(w["z"]))
 	# face the camera (label + panel): yaw so the panel turns slightly toward the camera as it approaches
 	root.rotation = Vector3(0.0, clamp(ang, -0.30, 0.30), 0.0)
+	# v2 states: hover (aimed at) and locked (nova ult / answer highlight)
+	var locked: bool = bool(w.get("locked", false))
+	var hover: bool = bool(w.get("hover", false)) and state == GameState.PLAY and round_phase == RoundPhase.FLYING
+	var fm: StandardMaterial3D = w.get("frame_mat", null)
+	if fm != null:
+		if locked:
+			fm.emission = Color(1.0, 0.80, 0.22)
+			fm.emission_energy_multiplier = 3.4 + 0.8 * sin(anim_time * 8.0)
+			fm.albedo_color = Color(0.45, 0.32, 0.08)
+		elif hover:
+			fm.emission = Color(0.55, 1.0, 0.95)
+			fm.emission_energy_multiplier = 3.2
+			fm.albedo_color = Color(0.2, 0.4, 0.4)
+		else:
+			fm.emission = Color(0.30, 0.86, 1.0)
+			fm.emission_energy_multiplier = 2.0
+			fm.albedo_color = Color(0.14, 0.40, 0.48)
+	var gm: StandardMaterial3D = w.get("glow_mat", null)
+	if gm != null:
+		if locked:
+			gm.albedo_color = Color(0.55, 0.40, 0.10, 0.5)
+		elif hover:
+			gm.albedo_color = Color(0.20, 0.65, 0.60, 0.55)
+		else:
+			gm.albedo_color = Color(0.14, 0.38, 0.85, 0.40)
+	var scale_pulse: float = 1.08 if hover else (1.04 if locked else 1.0)
+	if not w.has("scale_cur"):
+		w["scale_cur"] = 1.0
+	w["scale_cur"] = lerpf(float(w["scale_cur"]), scale_pulse, 0.25)
 
 
 func _word_center(w: Dictionary) -> Vector3:
@@ -1869,10 +2065,12 @@ func _world_head_pos(w: Dictionary) -> Vector3:
 
 func _dissolve_word(w: Dictionary, col: Color, count: int = 14, speed: float = 4.5, burst: bool = true) -> void:
 	var root: Node3D = w["node"]
+	var pos: Vector3 = _world_head_pos(w)
 	if root != null and is_instance_valid(root):
 		root.visible = false
 	if burst:
-		_spawn_burst(_world_head_pos(w), col, count, speed, 0.55)
+		_spawn_burst(pos, col, count, speed, 0.55)
+		_spawn_fragments(w, pos, col, count, speed)
 
 
 # ============================================================ aim / firing
@@ -1895,10 +2093,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				start_run()
 				get_viewport().set_input_as_handled()
 			elif state == GameState.PLAY:
-				if round_phase == RoundPhase.RESOLVED:
-					skip_feedback()
-				elif round_phase == RoundPhase.FLYING:
+				# v2: mouse click NEVER skips the RESOLVED feedback (the quote must play out);
+				# only Enter / Space skip. Left click only fires.
+				if round_phase == RoundPhase.FLYING:
 					fire_shot()
+					get_viewport().set_input_as_handled()
+		elif me.pressed and me.button_index == MOUSE_BUTTON_RIGHT:
+			if state == GameState.PLAY:
+				use_ult()
 				get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
@@ -1910,6 +2112,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func aim_move(rel: Vector2) -> void:
 	# Add a relative mouse motion (in pixels) to the virtual aim, clamped to the aim cone.
+	# +x mouse → aim_yaw up → Cfg.aim_dir points right (+X). Gameplay time only: frozen during hitstop.
+	if hitstop_t > 0.0:
+		return
 	aim_yaw += rel.x * Cfg.MOUSE_SENS
 	aim_pitch -= rel.y * Cfg.MOUSE_SENS
 	var a: Vector2 = Cfg.aim_angles(aim_yaw, aim_pitch)
@@ -1934,6 +2139,13 @@ func aim_dir_current() -> Vector3:
 	return Cfg.aim_dir(cam_yaw, cam_pitch)
 
 
+func camera_forward() -> Vector3:
+	# The TRUE forward of the camera node (-Z basis). This is what shots trace along.
+	if camera == null or not is_instance_valid(camera):
+		return Cfg.aim_dir(cam_yaw, cam_pitch)
+	return (-camera.global_transform.basis.z).normalized()
+
+
 func _apply_camera(dt: float, snap: bool = false) -> void:
 	if camera == null:
 		return
@@ -1946,19 +2158,24 @@ func _apply_camera(dt: float, snap: bool = false) -> void:
 		cam_pitch = lerp(cam_pitch, aim_pitch, k)
 	# camera kick (recoil) decays quickly
 	var kick: float = cam_kick
-	cam_kick = max(0.0, cam_kick - dt * 5.0)
+	if not snap:
+		cam_kick = maxf(0.0, cam_kick - dt * 5.0)
 	var shake := Vector3.ZERO
+	var roll: float = 0.0
 	if cam_shake > 0.0:
-		cam_shake = max(0.0, cam_shake - dt)
-		var a: float = cam_shake * 22.0
+		if not snap:
+			cam_shake = maxf(0.0, cam_shake - dt)
+		var a: float = cam_shake * 22.0 + anim_time * 8.0
 		shake = Vector3(sin(a) * 0.035, cos(a * 1.3) * 0.03, 0.0) * cam_shake
+		roll = sin(a * 0.8) * 0.012 * cam_shake
 	var shake_t: float = 0.0
 	if state == GameState.PLAY:
 		shake_t = anim_time * 1.6
 	var pos: Vector3 = Cfg.CAM_POS + shake + Vector3(sin(shake_t) * 0.012, sin(shake_t * 1.7 + 0.5) * 0.010, 0.0)
 	camera.position = pos
-	camera.rotation = Vector3(cam_pitch + kick * 0.035, cam_yaw, 0.0)
-	camera.fov = Cfg.CAM_FOV
+	# v2 FIX: Godot's camera rotates LEFT for positive Y — aim_dir(+yaw) points RIGHT, so negate yaw.
+	camera.rotation = Vector3(cam_pitch + kick * 0.035, -cam_yaw, roll)
+	camera.fov = Cfg.CAM_FOV + fov_pulse
 
 
 func _input_key(k: int) -> void:
@@ -1997,6 +2214,8 @@ func _input_key(k: int) -> void:
 				toggle_pause()
 			elif k == KEY_R:
 				start_reload()
+			elif k == KEY_F:
+				use_ult()
 			elif k == KEY_ENTER or k == KEY_KP_ENTER or k == KEY_SPACE:
 				if round_phase == RoundPhase.RESOLVED:
 					skip_feedback()
@@ -2015,62 +2234,167 @@ func _input_key(k: int) -> void:
 
 
 func _tick_fx(dt: float) -> void:
+	# dt here is game time (0 when hitstop / bullet time scales it); purely cosmetic timers use it.
 	_apply_camera(dt, false)
-	shots_fired_fx = max(0.0, shots_fired_fx - dt)
-	if gun_flash != null:
-		gun_flash.visible = shots_fired_fx > 0.0
-		if gun_flash.visible:
-			var u: float = shots_fired_fx / 0.09
-			gun_flash.scale = Vector3.ONE * (0.7 + 0.6 * u)
-	if gun_muzzle != null:
-		gun_muzzle.light_energy = (shots_fired_fx / 0.09) * 4.0
+	shots_fired_fx = maxf(0.0, shots_fired_fx - maxf(dt, 0.0001))
+	fov_pulse = maxf(0.0, fov_pulse - maxf(dt, 0.001) * 38.0)
+	hit_flash_t = maxf(0.0, hit_flash_t - maxf(dt, 0.0001))
+	shield_flash_t = maxf(0.0, shield_flash_t - maxf(dt, 0.0001))
+	if hitmarker_t > 0.0:
+		hitmarker_t = maxf(0.0, hitmarker_t - maxf(dt, 0.0001))
+		if hitmarker_t <= 0.0:
+			hitmarker_kind = ""
 	if gun_trail != null and gun_trail.visible:
-		shots_fired_fx = max(shots_fired_fx, 0.0)
-	if gun_trail != null and shots_fired_fx <= 0.0:
-		gun_trail.visible = false
-	hit_flash_t = max(0.0, hit_flash_t - dt)
-	shield_flash_t = max(0.0, shield_flash_t - dt)
+		if shots_fired_fx <= 0.0:
+			gun_trail.visible = false
+			if gun_trail2 != null:
+				gun_trail2.visible = false
+	_tick_fx_list(maxf(dt, 0.0001))
+	# hover detection (aimed word highlight)
+	_update_hover()
+	# still moment timer
+	if still_active:
+		still_t += maxf(dt, 0.0001)
+		if ui != null:
+			ui.tick_still(maxf(dt, 0.0001))
 	if ui != null:
 		ui.set_flash(hit_flash_t / 0.45, shield_flash_t / 0.45)
+		ui.set_hitmarker(hitmarker_t, hitmarker_kind)
+
+
+func _update_hover() -> void:
+	hover_word_idx = -1
+	if state != GameState.PLAY or round_phase != RoundPhase.FLYING:
+		for i in words.size():
+			words[i]["hover"] = false
+		return
+	var origin: Vector3 = camera.global_position if camera != null else Cfg.CAM_POS
+	var dir: Vector3 = camera_forward()
+	var best_i: int = -1
+	var best_t: float = 1.0e9
+	for i in words.size():
+		var w: Dictionary = words[i]
+		w["hover"] = false
+		if not bool(w["alive"]):
+			continue
+		var hp_pos: Vector3 = _world_head_pos(w)
+		if hp_pos.z >= Cfg.DANGER_Z - 0.02:
+			continue
+		if not Cfg.ray_hits_word(origin, dir, hp_pos.z, hp_pos.x, hp_pos.y, float(w["half_w"]) + HIT_TOLERANCE, float(w["half_h"]) + HIT_TOLERANCE):
+			continue
+		var th: float = Cfg.ray_word_hit_distance(origin, dir, hp_pos.z)
+		if th > 0.0 and th < best_t:
+			best_t = th
+			best_i = i
+	hover_word_idx = best_i
+	for i in words.size():
+		words[i]["hover"] = i == hover_word_idx
+
+
+const HIT_TOLERANCE := 0.06
 
 
 func start_reload() -> bool:
 	# Manual reload (R). Fails when already full, already reloading, or not in PLAY/FLYING-RESOLVED.
 	if state != GameState.PLAY:
 		return false
+	if _volt_free_fire():
+		return false
 	if reload_t > 0.0 or mag >= mag_max:
 		return false
 	if round_phase == RoundPhase.INTRO:
 		return false
-	reload_t = Cfg.hero_reload_time(hero)
+	reload_t = reload_time_current()
 	reload_total = reload_t
 	reload_count += 1
-	play_sfx("reload")
+	reload_sfx_in_done = false
+	reload_sfx_rack_done = false
+	play_sfx_alt("reload_out", "reload")
+	if fp_rig != null:
+		fp_rig.reload(reload_total)
 	ui.refresh_hud(self)
 	return true
+
+
+func reload_time_current() -> float:
+	# mira ult: reload time ×0.25 while active (0.6 s -> 0.15 s, 1.0 s -> 0.25 s)
+	var base: float = Cfg.hero_reload_time(hero)
+	if ult_active_id == "mira" and ult_time_left > 0.0:
+		return base * Cfg.ULT_MIRA_RELOAD_MUL
+	return base
 
 
 func _auto_reload_if_empty() -> void:
 	# Empty magazine always starts an automatic reload (also right after a round-winning
 	# shot, so the next round begins with a loaded gun).
+	if _volt_free_fire():
+		return
 	if mag <= 0 and reload_t <= 0.0 and state == GameState.PLAY and round_phase != RoundPhase.INTRO:
-		reload_t = Cfg.hero_reload_time(hero)
+		reload_t = reload_time_current()
 		reload_total = reload_t
 		reload_count += 1
-		play_sfx("reload")
+		reload_sfx_in_done = false
+		reload_sfx_rack_done = false
+		play_sfx_alt("reload_out", "reload")
+		if fp_rig != null:
+			fp_rig.reload(reload_total)
 		ui.refresh_hud(self)
 
 
 func _tick_reload(dt: float) -> void:
 	if reload_t > 0.0:
-		reload_t = max(0.0, reload_t - dt)
+		var r: float = 1.0 - clampf(reload_t / maxf(reload_total, 0.01), 0.0, 1.0)
+		if not reload_sfx_in_done and r >= 0.55:
+			reload_sfx_in_done = true
+			play_sfx_alt("reload_in", "reload")
+		if not reload_sfx_rack_done and r >= 0.86:
+			reload_sfx_rack_done = true
+			play_sfx_alt("reload_rack", "reload")
+		reload_t = maxf(0.0, reload_t - dt)
 		if reload_t <= 0.0:
+			reload_t = 0.0
 			mag = mag_max
 			ui.refresh_hud(self)
+			if reload_sfx_rack_done:
+				play_sfx("ui_confirm")
+			else:
+				play_sfx_alt("reload_rack", "reload")
+
+
+func _has_sfx(n: String) -> bool:
+	# True when the SFX file is actually loaded; when false, call sites play a v1 fallback name
+	# via play_sfx_alt(primary, fallback) so logic/selftest stays uniform whether or not the
+	# v2 sfx files are present yet.
+	var p: AudioStreamPlayer = sfx.get(n)
+	return p != null and p.stream != null
+
+
+func play_sfx_alt(primary: String, fallback: String) -> void:
+	# Always records the primary name in sfx_calls (what the design intends to play); actually
+	# plays the primary file when present, otherwise the v1 fallback file when present.
+	sfx_calls[primary] = int(sfx_calls.get(primary, 0)) + 1
+	last_sfx = primary
+	var p: AudioStreamPlayer = sfx.get(primary)
+	if p != null and p.stream != null:
+		if sfx_on:
+			sfx_counts[primary] = int(sfx_counts.get(primary, 0)) + 1
+			p.volume_db = float(Cfg.SFX_BASE_VOLUME_DB.get(primary, -4.0))
+			p.play()
+		return
+	var pf: AudioStreamPlayer = sfx.get(fallback)
+	if pf != null and pf.stream != null and sfx_on:
+		sfx_counts[fallback] = int(sfx_counts.get(fallback, 0)) + 1
+		pf.volume_db = float(Cfg.SFX_BASE_VOLUME_DB.get(fallback, -4.0))
+		pf.play()
+
+
+func _play_hero_sfx(base: String, suffix: String = "") -> void:
+	# shot_{hero} with fallback to shot
+	play_sfx_alt(base + suffix, base)
 
 
 func fire_shot() -> Dictionary:
-	# Fire one ray from the camera along the view direction. Returns a result dict:
+	# Fire one ray from the camera along its TRUE forward direction. Returns a result dict:
 	# {fired, reason, hit, kind ("correct"|"wrong"|"miss"), word}
 	var out: Dictionary = {"fired": false, "reason": "", "hit": false, "kind": "none", "word": ""}
 	if state != GameState.PLAY:
@@ -2085,22 +2409,32 @@ func fire_shot() -> Dictionary:
 	if reload_t > 0.0:
 		out["reason"] = "reloading"
 		return out
-	if mag <= 0:
+	var free_fire: bool = _volt_free_fire()
+	if mag <= 0 and not free_fire:
 		_auto_reload_if_empty()
 		out["reason"] = "empty"
 		return out
 	out["fired"] = true
-	mag -= 1
+	if not free_fire:
+		mag -= 1
 	shots_fired += 1
 	shots_fired_fx = 0.09
 	cam_kick = 1.0
+	fov_pulse = maxf(fov_pulse, Cfg.FOV_PULSE)
+	cam_shake = maxf(cam_shake, 0.12)
 	gun_sway.x += 0.5
-	play_sfx("shot")
+	ult_bolt_gold = free_fire
+	_play_hero_sfx("shot", "_" + hero_id)
+	if fp_rig != null:
+		fp_rig.fire(1.0)
 	ui.hud_kick_mag()
-	# ray from camera position along aim direction (cam_yaw/cam_pitch smoothed view)
-	var origin: Vector3 = Cfg.CAM_POS
-	var dir: Vector3 = Cfg.aim_dir(cam_yaw, cam_pitch)
-	# find the nearest alive word intersecting the ray, in FLYING (or the last instants of INTRO when words start scrolling)
+	ui.hitmarker_spacing(0.0)
+	# ray from the camera's real transform (never the virtual aim)
+	var origin: Vector3 = camera.global_position if camera != null else Cfg.CAM_POS
+	var dir: Vector3 = camera_forward()
+	last_shot_origin = origin
+	last_shot_dir = dir
+	# find the nearest alive word intersecting the ray
 	var best: Dictionary = {}
 	var best_t: float = 1.0e9
 	for w in words:
@@ -2110,18 +2444,19 @@ func fire_shot() -> Dictionary:
 		var wz: float = hp_pos.z
 		if wz >= Cfg.DANGER_Z - 0.02:
 			continue
-		if not Cfg.ray_hits_word(origin, dir, wz, hp_pos.x, hp_pos.y, float(w["half_w"]), float(w["half_h"])):
+		if not Cfg.ray_hits_word(origin, dir, wz, hp_pos.x, hp_pos.y, float(w["half_w"]) + HIT_TOLERANCE, float(w["half_h"]) + HIT_TOLERANCE):
 			continue
 		var t_hit: float = Cfg.ray_word_hit_distance(origin, dir, wz)
 		if t_hit > 0.0 and t_hit < best_t:
 			best_t = t_hit
 			best = w
-	_show_tracer(dir, best_t if not best.is_empty() else 28.0)
+	var hit_pos: Vector3 = origin + dir * minf(best_t, 28.0) if not best.is_empty() else origin + dir * 28.0
+	_show_tracer(origin, dir, hit_pos)
 	if best.is_empty():
 		out["kind"] = "miss"
 		missed_shots += 1
 		round_clean = false
-		if mag <= 0:
+		if mag <= 0 and not free_fire:
 			_auto_reload_if_empty()
 		ui.refresh_hud(self)
 		return out
@@ -2129,53 +2464,92 @@ func fire_shot() -> Dictionary:
 	shots_hit += 1
 	out["hit"] = true
 	out["word"] = str(best["word"])
-	var hit_pos: Vector3 = _world_head_pos(best)
 	if bool(best["is_answer"]):
 		out["kind"] = "correct"
 		best["hit"] = true
-		_handle_correct_hit(best)
+		_handle_correct_hit(best, hit_pos)
 	else:
 		out["kind"] = "wrong"
 		best["hit"] = true
-		_handle_wrong_hit(best)
-	if mag <= 0:
+		_handle_wrong_hit(best, hit_pos)
+	if mag <= 0 and not free_fire:
 		_auto_reload_if_empty()
 	return out
 
 
-
-func _show_tracer(dir: Vector3, dist: float) -> void:
+func _show_tracer(origin: Vector3, dir: Vector3, hit_pos: Vector3) -> void:
 	if gun_trail == null:
 		return
-	# Tracer: thin additive beam from near the muzzle toward the hit point / far distance.
-	var start: Vector3 = Vector3(0.26, -0.20, -0.50)
-	var d: float = clamp(dist, 1.0, 28.0)
-	var end_global: Vector3 = camera.global_position + dir * d
-	var end_local: Vector3 = camera.to_local(end_global)
-	var mid: Vector3 = (start + end_local) * 0.5
-	var length: float = start.distance_to(end_local)
-	gun_trail.position = mid
-	gun_trail.scale = Vector3(1.0, 1.0, max(0.1, length))
-	var look_dir: Vector3 = (end_local - start).normalized()
-	if look_dir.length() > 0.5:
-		var up: Vector3 = Vector3.UP if abs(look_dir.y) < 0.95 else Vector3.RIGHT
-		gun_trail.look_at(mid + look_dir, up)
+	# Thick additive gradient beam from the muzzle toward the hit point (near camera, world space).
+	var dist: float = origin.distance_to(hit_pos)
+	last_tracer_dist = dist
+	var start_global: Vector3 = origin + dir * 0.55
+	if fp_rig != null:
+		var mw: Vector3 = fp_rig.muzzle_world_pos()
+		# start slightly toward the hit so the beam reads as leaving the muzzle
+		start_global = origin + dir * 0.45 + (mw - origin) * 0.25
+	var length: float = start_global.distance_to(hit_pos)
+	var mid: Vector3 = (start_global + hit_pos) * 0.5
+	var col: Color = hero.get("accent", Color(0.55, 0.90, 1.0))
+	if ult_bolt_gold:
+		col = Color(1.0, 0.84, 0.25)
+	gun_trail_mat.albedo_color = Color(col.r, col.g, col.b, 0.92)
+	gun_trail2_mat.albedo_color = Color(col.r * 0.7 + 0.3, col.g * 0.7 + 0.3, col.b * 0.7 + 0.3, 0.35)
+	for tr in [gun_trail, gun_trail2]:
+		if tr == null:
+			continue
+		tr.visible = true
+		tr.global_position = mid
+		var z_axis: Vector3 = (hit_pos - start_global).normalized()
+		if z_axis.length() > 0.5:
+			var up: Vector3 = Vector3.UP if absf(z_axis.y) < 0.95 else Vector3.RIGHT
+			var x_axis: Vector3 = up.cross(z_axis).normalized()
+			var y_axis: Vector3 = z_axis.cross(x_axis).normalized()
+			tr.global_transform = Transform3D(Basis(x_axis, y_axis, z_axis).scaled(Vector3(1.0, 1.0, maxf(0.1, length))), mid)
 
 
 # ============================================================ hit / resolve handling
 
-func _handle_correct_hit(w: Dictionary) -> void:
-	var pos: Vector3 = _world_head_pos(w)
+func _handle_correct_hit(w: Dictionary, hit_pos: Vector3) -> void:
+	var pos: Vector3 = hit_pos if hit_pos.length() > 0.1 else _world_head_pos(w)
+	last_hit_pos = pos
+	var wpos: Vector3 = _world_head_pos(w)
 	w["alive"] = false
+	w["locked"] = false
+	var was_perfect: bool = round_clean
+	var kind: String = "perfect" if was_perfect else "success"
+	# ---- feedback: freeze frame, FOV punch, micro shake/roll, hitmarker, 3D fragments, shock ring
+	hitstop_t = Cfg.HITSTOP_TIME
+	fov_pulse = maxf(fov_pulse, Cfg.FOV_PULSE * 1.6)
+	cam_shake = maxf(cam_shake, 0.55)
+	cam_kick = maxf(cam_kick, 0.6)
+	hitmarker_t = Cfg.HITMARKER_TIME
+	hitmarker_kind = kind
+	hitmarker_count += 1
+	_last_hit_kind = kind
+	if ui != null:
+		ui.set_hitmarker(hitmarker_t, hitmarker_kind)
+	_play_hero_sfx("hitmarker_crit" if was_perfect else "hitmarker", "")
+	play_sfx_alt("hit_impact", "")
+	if was_perfect:
+		play_sfx("perfect")
+		_start_bullet_time()
+	else:
+		play_sfx("hit_correct")
+	# dissolve all words; the hit one explodes into glyph fragments
 	_dissolve_word(w, Color(0.35, 0.95, 1.0), 30, 7.5, true)
-	# every other flying word dissolves harmlessly
+	_spawn_hit_fragments(w, wpos, pos, was_perfect)
+	_spawn_shock_ring(pos, Color(0.5, 0.95, 1.0) if not was_perfect else Color(1.0, 0.84, 0.30), 2.6)
+	_spawn_burst(pos, Color(0.35, 0.95, 1.0) if not was_perfect else Color(1.0, 0.85, 0.35), 26, 8.0, 0.6, was_perfect)
 	for o in words:
 		if o != w and bool(o["alive"]):
 			o["alive"] = false
 			_dissolve_word(o, Color(0.60, 0.50, 0.95), 8, 3.0, true)
-	var was_perfect: bool = round_clean
+	if fp_rig != null:
+		fp_rig.flash_hit(kind)
+	# ---- scoring: base × hero.score_mul × blaze ult (1.5), round() half-up then int()
 	var combo_before: int = combo
-	var pts: int = Cfg.round_points(was_perfect, combo_before, Cfg.hero_score_mul(hero))
+	var pts: int = Cfg.round_points(was_perfect, combo_before, Cfg.hero_score_mul(hero), ult_round_score_mul)
 	score += pts
 	round_points_last = pts
 	combo = combo_before + 1
@@ -2184,31 +2558,62 @@ func _handle_correct_hit(w: Dictionary) -> void:
 	round_outcome = "perfect" if was_perfect else "success"
 	if was_perfect:
 		perfect_rounds += 1
-		play_sfx("perfect")
-		play_voice_cue(hero_id, "perfect")
-	else:
-		play_sfx("hit_correct")
-		play_voice_cue(hero_id, "correct")
 	if combo_before > 0:
-		play_sfx("combo")
-	_queue_quote_voice(quote)
+		play_sfx_alt("combo_up", "combo")
+	# ---- floating text (screen-space, anchored at the hit point)
+	var bonus_txt: String = "+%d" % pts
+	_spawn_floater(pos + Vector3(0, 0.72, 0), bonus_txt, Color(1.0, 0.86, 0.32) if was_perfect else Color(0.55, 1.0, 0.72), 34 if was_perfect else 28)
+	if was_perfect:
+		_spawn_floater(pos + Vector3(0, 1.12, 0), "PERFECT!", Color(1.0, 0.84, 0.30), 24)
+	if combo >= 2:
+		_spawn_floater(pos + Vector3(0, 0.28, 0), "COMBO ×%d" % combo, Color(0.55, 0.95, 1.0), 20)
+	if combo_before > 0:
+		ui.combo_pop()
+	# ---- energy +25 per correct hit (capped at 100)
+	last_energy_gain = 0
+	if ult_energy < Cfg.ULT_ENERGY_MAX:
+		var before_e: int = ult_energy
+		ult_energy = mini(Cfg.ULT_ENERGY_MAX, ult_energy + Cfg.ULT_ENERGY_PER_HIT)
+		last_energy_gain = ult_energy - before_e
+	if ult_energy >= Cfg.ULT_ENERGY_MAX and not ult_ready_announced:
+		ult_ready_announced = true
+		ult_hud_prompt = true
+		play_sfx_alt("ult_ready", "combo")
+		ui.flash_ult_ready()
+	# ---- the English line starts NOW (hero voice → generic fallback); never blocked by Chinese cue
+	_enter_resolved(round_outcome, wpos, true)
 	round_history.append({"quote": quote, "outcome": round_outcome, "points": pts, "combo": combo, "answer": str(quote.get("answer", ""))})
 	last_played_quote = quote
-	_enter_resolved(round_outcome, pos)
 
 
-func _handle_wrong_hit(w: Dictionary) -> void:
-	var pos: Vector3 = _world_head_pos(w)
+func _handle_wrong_hit(w: Dictionary, hit_pos: Vector3) -> void:
+	var pos: Vector3 = hit_pos if hit_pos.length() > 0.1 else _world_head_pos(w)
 	w["alive"] = false
-	w["node"].visible = false
+	w["hover"] = false
+	if w["node"] != null and is_instance_valid(w["node"]):
+		w["node"].visible = false
 	_spawn_burst(pos, Color(1.0, 0.35, 0.35), 22, 6.0, 0.6)
+	_spawn_fragments(w, pos, Color(1.0, 0.32, 0.30), 10, 4.5)
+	_spawn_shock_ring(pos, Color(1.0, 0.30, 0.30), 1.4)
 	words_remaining = maxi(0, words_remaining - 1)
 	wrong_shots += 1
 	round_clean = false
 	score = Cfg.apply_wrong(score)
+	var had_combo: int = combo
 	combo = 0
-	play_sfx("wrong")
-	play_voice_cue(hero_id, "wrong")
+	hitmarker_t = Cfg.HITMARKER_TIME
+	hitmarker_kind = "wrong"
+	_last_hit_kind = "wrong"
+	hitmarker_count += 1
+	if ui != null:
+		ui.set_hitmarker(hitmarker_t, hitmarker_kind)
+	fov_pulse = maxf(fov_pulse, -Cfg.FOV_PULSE * 0.6)
+	cam_shake = maxf(cam_shake, 0.25)
+	hit_flash_t = maxf(hit_flash_t, 0.18)
+	play_sfx_alt("wrong_buzz", "wrong")
+	if fp_rig != null:
+		fp_rig.flash_hit("wrong")
+	ui.combo_break(had_combo)
 	ui.hud_toast("✗ 打错了：%s  −25" % str(w["word"]), Color(1.0, 0.45, 0.42))
 	ui.refresh_hud(self)
 	refresh_visuals(0.0, false)
@@ -2218,7 +2623,8 @@ func _handle_wrong_hit(w: Dictionary) -> void:
 func _handle_word_reached_player(w: Dictionary) -> void:
 	var pos: Vector3 = _world_head_pos(w)
 	w["alive"] = false
-	w["node"].visible = false
+	if w["node"] != null and is_instance_valid(w["node"]):
+		w["node"].visible = false
 	_spawn_burst(Vector3(pos.x * 0.6, 1.25, -0.25), Color(1.0, 0.30, 0.35), 26, 6.0, 0.6, true)
 	for o in words:
 		if o != w and bool(o["alive"]):
@@ -2227,29 +2633,43 @@ func _handle_word_reached_player(w: Dictionary) -> void:
 				o["node"].visible = false
 	round_clean = false
 	score = Cfg.apply_hit(score)
+	var had_combo: int = combo
 	combo = 0
 	hit_rounds += 1
 	cam_shake = 14.0
+	hitstop_t = maxf(hitstop_t, 0.06)
+	hitmarker_t = Cfg.HITMARKER_TIME
+	hitmarker_kind = "hit"
+	_last_hit_kind = "hit"
+	hitmarker_count += 1
+	if ui != null:
+		ui.set_hitmarker(hitmarker_t, hitmarker_kind)
+	ui.combo_break(had_combo)
 	if shield > 0:
 		shield -= 1
 		shield_breaks += 1
 		shield_flash_t = 0.45
 		play_sfx("shield_break")
+		_spawn_shock_ring(Vector3(0.0, 1.4, -0.6), Color(0.35, 0.85, 1.0), 2.2)
 		ui.hud_toast("护盾吸收了撞击！", Color(0.45, 0.92, 1.0))
+		ui.shield_break_fx()
 	else:
 		hp = maxi(0, hp - 1)
 		hit_flash_t = 0.45
+		play_sfx_alt("hit_impact", "")
 		play_sfx("damage")
+		ui.hurt_crack()
 		ui.hud_toast("被 %s 撞到了！ −100" % str(quote.get("answer", "")), Color(1.0, 0.40, 0.40))
-	play_voice_cue(hero_id, "hit")
+	if fp_rig != null:
+		fp_rig.flash_hit("hit")
 	round_outcome = "hit"
 	round_points_last = Cfg.SCORE_HIT
 	round_history.append({"quote": quote, "outcome": "hit", "points": Cfg.SCORE_HIT, "combo": 0, "answer": str(quote.get("answer", ""))})
 	last_played_quote = quote
-	_enter_resolved("hit", pos)
+	_enter_resolved("hit", pos, false)
 
 
-func _enter_resolved(outcome: String, pos: Vector3) -> void:
+func _enter_resolved(outcome: String, pos: Vector3, correct: bool) -> void:
 	round_phase = RoundPhase.RESOLVED
 	phase_t = 0.0
 	phase_dur = clamp(Cfg.RESOLVE_TIME, Cfg.RESOLVE_TIME_MIN, Cfg.RESOLVE_TIME_MAX)
@@ -2260,6 +2680,17 @@ func _enter_resolved(outcome: String, pos: Vector3) -> void:
 		if qid != "" and not learned.has(qid):
 			learned.append(qid)
 	ui.set_round_phase(self)
+	# ---- English quote line: starts on the SAME frame the round resolves, full length preserved.
+	if correct:
+		var qid2: String = str(quote.get("id", ""))
+		var qdur: float = _play_quote_voice_now(qid2, quote)
+		if qdur > 0.0:
+			phase_dur = maxf(phase_dur, qdur + Cfg.QUOTE_PAD)
+		# cinematic still moment (correct / perfect)
+		_start_still(quote, phase_dur)
+	else:
+		_stop_quote_voice()
+		_clear_still()
 	ui.set_feedback(self, outcome)
 	ui.refresh_hud(self)
 	refresh_visuals(0.0, false)
@@ -2268,11 +2699,17 @@ func _enter_resolved(outcome: String, pos: Vector3) -> void:
 func skip_feedback() -> void:
 	if state != GameState.PLAY or round_phase != RoundPhase.RESOLVED:
 		return
+	_stop_quote_voice()
+	_clear_still()
 	_after_resolve()
 
 
 func _after_resolve() -> void:
 	_stop_quote_voice()
+	_clear_still()
+	if bullet_t > 0.0:
+		bullet_t = 0.0
+		time_scale_mul = 1.0
 	if hp <= 0:
 		_finish_run()
 		return
@@ -2284,6 +2721,17 @@ func _after_resolve() -> void:
 
 func _finish_run() -> void:
 	_stop_quote_voice()
+	_clear_still()
+	_clear_fx()
+	_clear_ult_state()
+	ult_energy = 0
+	ult_cast_lock = 0.0
+	hitstop_t = 0.0
+	bullet_t = 0.0
+	time_scale_mul = 1.0
+	fov_pulse = 0.0
+	ult_round_score_mul = 1.0
+	ult_bolt_gold = false
 	_clear_words()
 	var grade: String = Cfg.grade_for(score, perfect_rounds, correct_rounds, hero)
 	var accuracy: float = (float(shots_hit) / float(shots_fired)) if shots_fired > 0 else 0.0
@@ -2318,6 +2766,8 @@ func _finish_run() -> void:
 	play_voice_cue(hero_id, "finish_win" if (cleared and hit_rounds == 0) else "finish_lose")
 	muse_rig.set_cheer(cleared and hit_rounds == 0)
 	muse_rig.visible = false
+	if fp_rig != null:
+		fp_rig.visible = false
 	ui.show_result(self)
 	if not selftest_mode:
 		_start_bgm("result")
@@ -2326,15 +2776,405 @@ func _finish_run() -> void:
 		play_voice_cue(hero_id, "finish_win" if (cleared and hit_rounds == 0) else "finish_lose", true)
 
 
+# ============================================================ ultimate abilities (v2)
+
+func _volt_free_fire() -> bool:
+	return ult_active_id == "volt" and ult_time_left > 0.0
+
+
+func ult_slow_mul() -> float:
+	if ult_time_left <= 0.0:
+		return 1.0
+	match ult_active_id:
+		"nova":
+			return Cfg.ULT_NOVA_SPEED
+		"luna":
+			return Cfg.ULT_LUNA_SPEED
+		"echo":
+			return Cfg.ULT_ECHO_SPEED
+	return 1.0
+
+
+func _apply_ult_speed() -> void:
+	var m: float = ult_slow_mul()
+	for w in words:
+		if w.has("base_speed"):
+			w["speed"] = float(w["base_speed"]) * m
+
+
+func use_ult() -> bool:
+	# Cast the active hero's ultimate: requires PLAY + FLYING, full energy, not casting, not active.
+	if state != GameState.PLAY:
+		return false
+	if round_phase != RoundPhase.FLYING:
+		return false
+	if hitstop_t > 0.0:
+		return false
+	if ult_cast_lock > 0.0:
+		return false
+	if ult_active_id != "":
+		return false
+	if ult_energy < Cfg.ULT_ENERGY_MAX:
+		return false
+	var hid: String = hero_id
+	ult_active_id = hid
+	ult_dur = Cfg.hero_ult_dur(hero)
+	ult_time_left = ult_dur
+	ult_energy = 0
+	ult_ready_announced = false
+	ult_hud_prompt = false
+	ult_cast_lock = Cfg.ULT_CAST_LOCK
+	ult_cast_count += 1
+	ult_cutin_t = ult_cutin_dur
+	# --- shared cast: cut-in, sfx, voice (ult cue), gun cast pose + glow
+	if fp_rig != null:
+		fp_rig.show_ult_cast(hero, 0.9)
+		fp_rig.set_ult_active(true)
+	play_sfx("ult_" + hid)
+	play_voice_cue(hid, "ult", true)
+	_spawn_cast_particles(hid)
+	ui.show_ult_cutin(hid, hero, ult_cutin_dur)
+	ui.set_ult_filter(hid, true, ult_dur)
+	ult_bolt_gold = hid == "volt"
+	# --- hero-specific effects
+	match hid:
+		"nova":
+			for w in words:
+				if bool(w["alive"]) and bool(w["is_answer"]):
+					w["locked"] = true
+			mag = mag_max
+			reload_t = 0.0
+			_apply_ult_speed()
+		"mira":
+			if not _mira_cap_applied:
+				_mira_cap_applied = true
+				shield_max += Cfg.ULT_MIRA_SHIELD
+			shield = mini(shield + Cfg.ULT_MIRA_SHIELD, shield_max)
+			mag = mag_max
+			reload_t = 0.0
+			if fp_rig != null:
+				fp_rig.clear_transient()
+		"blaze":
+			for w in words:
+				if bool(w["alive"]) and not bool(w["is_answer"]):
+					w["alive"] = false
+					_dissolve_word(w, Color(1.0, 0.45, 0.10), 16, 6.0, true)
+			ult_round_score_mul = Cfg.ULT_BLAZE_SCORE_MUL
+			ult_time_left = 0.0   # instant effect (score buff applies until the round resolves)
+		"luna":
+			_apply_ult_speed()
+		"volt":
+			reload_t = 0.0
+			mag = mag_max
+			if fp_rig != null:
+				fp_rig.clear_transient()
+		"echo":
+			for w in words:
+				if bool(w["alive"]):
+					var nz: float = maxf(float(w["z"]) - Cfg.ULT_ECHO_PUSH, Cfg.SPAWN_Z)
+					w["z"] = nz
+			hp = mini(hp + Cfg.ULT_ECHO_HP, hp_max)
+			if not _echo_cap_applied:
+				_echo_cap_applied = true
+				shield_max += Cfg.ULT_ECHO_SHIELD
+			shield = mini(shield + Cfg.ULT_ECHO_SHIELD, shield_max)
+			_apply_ult_speed()
+	ult_time_left = maxf(ult_time_left, 0.0)
+	ui.refresh_hud(self)
+	refresh_visuals(0.0, false)
+	print("ULT_CAST hero=%s dur=%.1f" % [hid, ult_dur])
+	return true
+
+
+func _tick_ult(dt: float) -> void:
+	if ult_cast_lock > 0.0:
+		ult_cast_lock = maxf(0.0, ult_cast_lock - dt)
+	if ult_cutin_t > 0.0:
+		ult_cutin_t = maxf(0.0, ult_cutin_t - dt)
+	if ult_active_id != "":
+		ult_time_left = maxf(0.0, ult_time_left - dt)
+		if ult_time_left <= 0.0:
+			var ended: String = ult_active_id
+			ult_active_id = ""
+			ult_bolt_gold = false
+			for w in words:
+				w["locked"] = false
+			if fp_rig != null:
+				fp_rig.set_ult_active(false)
+			ui.set_ult_filter("", false)
+			_apply_ult_speed()
+			ui.refresh_hud(self)
+			print("ULT_END hero=%s" % ended)
+
+
+func _spawn_cast_particles(hid: String) -> void:
+	# Hero-colored particles bursting around the player at cast time.
+	var col: Color = hero.get("color", Color(1.0, 0.6, 0.2))
+	var acc: Color = hero.get("accent", Color(0.2, 0.85, 1.0))
+	for i in 3:
+		var p: Vector3 = Vector3(-2.2 + float(i) * 2.2, 1.1 + float(i % 2) * 0.7, -2.4)
+		_spawn_burst(p, col if i % 2 == 0 else acc, 12, 4.5, 0.7, false)
+
+
+# ============================================================ still moment (cinema still)
+
+func still_path_for(quote_id: String) -> String:
+	return "res://assets/stills/%s.jpg" % quote_id
+
+
+func _load_still_tex(quote_id: String) -> Texture2D:
+	if _still_cache.has(quote_id):
+		return _still_cache[quote_id]
+	var tex: Texture2D = null
+	var path: String = still_path_for(quote_id)
+	if FileAccess.file_exists(path):
+		var abs_p: String = ProjectSettings.globalize_path(path)
+		var img: Image = null
+		if FileAccess.file_exists(abs_p):
+			img = Image.load_from_file(abs_p)
+		if img == null or img.is_empty():
+			img = Image.load_from_file(path)
+		if img != null and not img.is_empty():
+			tex = ImageTexture.create_from_image(img)
+	_still_cache[quote_id] = tex
+	return tex
+
+
+func _start_still(q: Dictionary, dur: float) -> void:
+	# Show the 16:9 still frame ("电影时刻") for a correct/perfect hit. Falls back gracefully.
+	still_active = false
+	still_has_image = false
+	still_texture = null
+	still_fallback_shown = false
+	still_quote_id = ""
+	still_t = 0.0
+	still_dur = maxf(dur, 1.2)
+	if q.is_empty():
+		return
+	var qid: String = str(q.get("id", ""))
+	still_quote_id = qid
+	var use_img: bool = Cfg.STILL_MODE and qid != ""
+	if use_img:
+		var tex: Texture2D = _load_still_tex(qid)
+		if tex != null:
+			still_has_image = true
+			still_texture = tex
+	still_active = true
+	still_fallback_shown = not still_has_image
+	if still_has_image:
+		play_sfx_alt("still_pop", "ui_confirm")
+	if fp_rig != null:
+		# "cinema moment": the first-person gun steps out of frame so it never covers the captions
+		fp_rig.visible = false
+	if ui != null:
+		ui.show_still(q, still_texture, still_has_image, still_dur, hero)
+
+
+func _clear_still() -> void:
+	var was: bool = still_active
+	still_active = false
+	still_t = 0.0
+	still_quote_id = ""
+	still_texture = null
+	still_has_image = false
+	still_fallback_shown = false
+	if ui != null:
+		ui.hide_still()
+	if fp_rig != null and (state == GameState.PLAY or state == GameState.PAUSED):
+		fp_rig.visible = true
+
+
+# ============================================================ juice FX (fragments / rings / floaters)
+
+func _tick_fx_list(dt: float) -> void:
+	var keep: Array = []
+	for f in fx_list:
+		f["t"] = float(f["t"]) + dt
+		var life: float = float(f["life"])
+		var u: float = clampf(float(f["t"]) / maxf(life, 0.001), 0.0, 1.0)
+		var n = f.get("node", null)
+		if float(f["t"]) >= life or n == null or not is_instance_valid(n):
+			if n != null and is_instance_valid(n):
+				if n.get_parent() != null:
+					n.get_parent().remove_child(n)
+				n.free()
+			continue
+		match str(f["kind"]):
+			"fragment":
+				var vel: Vector3 = f["vel"]
+				vel.y -= 5.5 * dt
+				f["vel"] = vel
+				n.position += vel * dt
+				n.rotation += (f["spin"] as Vector3) * dt
+				var sc: float = float(f["scale"]) * (1.0 - u * u)
+				n.scale = Vector3.ONE * maxf(0.001, sc)
+				if n is Label3D:
+					var m: Color = f["col"]
+					n.modulate = Color(m.r, m.g, m.b, 1.0 - u)
+			"ring":
+				var rsc: float = float(f["scale0"]) + (float(f["scale1"]) - float(f["scale0"])) * (1.0 - pow(1.0 - u, 2.0))
+				n.scale = Vector3.ONE * rsc
+				var mm: StandardMaterial3D = f["mat"]
+				var c: Color = f["col"]
+				mm.albedo_color = Color(c.r, c.g, c.b, (1.0 - u) * float(f.get("alpha", 0.9)))
+			"burst":
+				var bv: Vector3 = f["vel"]
+				bv *= maxf(0.0, 1.0 - 2.2 * dt)
+				bv.y -= 3.5 * dt
+				f["vel"] = bv
+				n.position += bv * dt
+				n.scale = Vector3.ONE * float(f["scale"]) * (0.35 + 0.9 * (1.0 - u))
+		keep.append(f)
+	fx_list = keep
+
+
+func _clear_fx() -> void:
+	for f in fx_list:
+		var n = f.get("node", null)
+		if n != null and is_instance_valid(n):
+			if n.get_parent() != null:
+				n.get_parent().remove_child(n)
+			n.free()
+	fx_list = []
+
+
+func _fx_count() -> int:
+	return fx_list.size()
+
+
+func _spawn_fragments(w: Dictionary, pos: Vector3, col: Color, count: int, speed: float) -> void:
+	# Break a word into letter fragments that fly apart, spin and shrink.
+	var text: String = str(w.get("word", ""))
+	if text == "":
+		return
+	var fnt: Font = Fonts.num()
+	for i in count:
+		var ch: String = text.substr(i % text.length(), 1)
+		if ch == " ":
+			ch = "•"
+		var lbl := Label3D.new()
+		lbl.name = "Frag"
+		lbl.text = ch
+		lbl.font = fnt
+		lbl.font_size = 96
+		lbl.pixel_size = 0.0075
+		lbl.modulate = Color(1, 1, 1, 1)
+		lbl.outline_modulate = Color(col.r * 0.4, col.g * 0.4, col.b * 0.4, 1.0)
+		lbl.outline_size = 12
+		lbl.shaded = false
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.no_depth_test = true
+		lbl.render_priority = 6
+		particles_root.add_child(lbl)
+		lbl.global_position = pos + Vector3(_rng.randf_range(-0.35, 0.35), _rng.randf_range(-0.25, 0.25), 0.1)
+		var a: float = TAU * float(i) / float(count) + _rng.randf_range(-0.3, 0.3)
+		var el: float = _rng.randf_range(-0.7, 0.9)
+		var dir := Vector3(cos(a) * cos(el), sin(el), 0.5 * absf(cos(a))).normalized()
+		var sp: float = speed * _rng.randf_range(0.55, 1.25)
+		fx_list.append({
+			"kind": "fragment", "node": lbl, "t": 0.0, "life": _rng.randf_range(0.42, 0.72),
+			"vel": dir * sp, "spin": Vector3(_rng.randf_range(-8, 8), _rng.randf_range(-8, 8), _rng.randf_range(-10, 10)),
+			"scale": _rng.randf_range(0.75, 1.25), "col": col.lightened(0.25),
+		})
+
+
+func _spawn_hit_fragments(w: Dictionary, wpos: Vector3, hit_pos: Vector3, perfect: bool) -> void:
+	var col: Color = Color(1.0, 0.84, 0.32) if perfect else Color(0.45, 0.95, 1.0)
+	_spawn_fragments(w, wpos, col, 12, 6.5)
+	# extra neon shards (small additive quads)
+	for i in 8:
+		fx_list.append({
+			"kind": "burst", "node": _mk_burst_quad(col, 0.13), "t": 0.0, "life": 0.42,
+			"vel": Vector3(_rng.randf_range(-3.5, 3.5), _rng.randf_range(-2.0, 3.6), _rng.randf_range(0.5, 2.5)),
+			"scale": _rng.randf_range(0.5, 1.0),
+		})
+		fx_list[-1]["node"].position = wpos + Vector3(_rng.randf_range(-0.3, 0.3), _rng.randf_range(-0.2, 0.2), 0.1)
+
+
+func _mk_burst_quad(col: Color, size: float) -> MeshInstance3D:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.albedo_color = Color(col.r, col.g, col.b, 0.95)
+	mat.albedo_texture = _glow_tex(Color(1, 1, 1), 0.5)
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.billboard_keep_scale = true
+	mat.no_depth_test = true
+	var qm := QuadMesh.new()
+	qm.size = Vector2(size, size)
+	var mi := MeshInstance3D.new()
+	mi.mesh = qm
+	mi.material_override = mat
+	particles_root.add_child(mi)
+	return mi
+
+
+func _spawn_shock_ring(pos: Vector3, col: Color, size: float) -> void:
+	# expanding additive ring at the hit point
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.albedo_color = Color(col.r, col.g, col.b, 0.9)
+	mat.albedo_texture = _ring_tex_shared()
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.billboard_keep_scale = true
+	mat.no_depth_test = true
+	var qm := QuadMesh.new()
+	qm.size = Vector2(1.0, 1.0)
+	var mi := MeshInstance3D.new()
+	mi.name = "ShockRing"
+	mi.mesh = qm
+	mi.material_override = mat
+	particles_root.add_child(mi)
+	mi.global_position = pos
+	mi.scale = Vector3.ONE * size * 0.35
+	fx_list.append({"kind": "ring", "node": mi, "mat": mat, "col": col, "t": 0.0, "life": 0.38, "scale0": size * 0.35, "scale1": size, "alpha": 0.9})
+
+
+func _ring_tex_shared() -> GradientTexture2D:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.62, 0.80, 0.90, 1.0])
+	g.colors = PackedColorArray([Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.0), Color(1, 1, 1, 1.0), Color(1, 1, 1, 0.35), Color(1, 1, 1, 0.0)])
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.width = 64
+	t.height = 64
+	t.fill = GradientTexture2D.FILL_RADIAL
+	t.fill_from = Vector2(0.5, 0.5)
+	t.fill_to = Vector2(1.0, 0.5)
+	return t
+
+
+func _spawn_floater(world_pos: Vector3, text: String, col: Color, font_size: int = 28) -> void:
+	if ui == null or camera == null:
+		return
+	if camera.is_position_behind(world_pos):
+		return
+	var sp: Vector2 = camera.unproject_position(world_pos)
+	ui.add_floater(sp, text, col, font_size)
+	floater_count += 1
+
+
+func _start_bullet_time() -> void:
+	bullet_t = Cfg.BULLET_TIME_DUR
+	time_scale_mul = Cfg.BULLET_TIME_SCALE
+	play_sfx_alt("freeze_in", "combo")
+	ui.bullet_time_fx(true)
+
+
 func debug_force_resolve_skip() -> void:
 	# selftest helper: jump straight past the feedback beat
 	if round_phase == RoundPhase.RESOLVED:
+		_stop_quote_voice()
+		_clear_still()
 		_after_resolve()
 
 
 # ============================================================ visuals refresh
 
-func refresh_visuals(dt: float, snap: bool = false) -> void:
+func refresh_visuals(dt: float, snap: bool = false, hitstop_only: bool = false) -> void:
 	_update_dust(dt, anim_time)
 	# gate rotation & pulsing
 	if gate_root != null:
@@ -2347,40 +3187,32 @@ func refresh_visuals(dt: float, snap: bool = false) -> void:
 		for w in words:
 			if bool(w["alive"]):
 				_update_word_node(w, 1.0 if (state == GameState.PLAY or state == GameState.PAUSED) else 0.0)
-			else:
-				var n: Node3D = w.get("node", null)
-				if n != null and is_instance_valid(n):
-					# shrinking dissolve
-					w["t"] = float(w.get("t", 0.0))
-	# muse rig
+	# muse rig (only visible on title / select / result)
 	if muse_rig != null:
-		muse_rig.animate(anim_time, dt, state == GameState.PLAY and round_phase == RoundPhase.FLYING)
+		muse_rig.animate(anim_time, dt, false)
+	if hitstop_only:
+		return
 	# camera
 	if snap:
 		_apply_camera(0.0, true)
 	elif state != GameState.PAUSED and state != GameState.PLAY:
 		_apply_camera(dt, false)
-	# gun follows the view gently
-	if gun_root != null:
-		var sway_x: float = clamp(cam_yaw * 0.20, -0.03, 0.03)
-		var sway_y: float = clamp(cam_pitch * 0.25, -0.02, 0.02)
-		var bob: Vector3 = Vector3(0.0, 0.0, 0.0)
-		if state == GameState.PLAY:
-			bob = Vector3(sin(anim_time * 1.5) * 0.004, sin(anim_time * 2.1) * 0.005, 0.0)
-			if round_phase == RoundPhase.FLYING and reload_t > 0.0:
-				# reload animation: gun dips down and rotates
-				var r: float = 1.0 - clamp(reload_t / max(reload_total, 0.01), 0.0, 1.0)
-				var dip: float = sin(r * PI)
-				bob += Vector3(0.02, -0.16 * dip, 0.03 * dip)
-				gun_root.rotation_degrees = Vector3(3.0 - 38.0 * dip, -9.0, -4.0 + 14.0 * dip)
-			else:
-				gun_root.rotation_degrees = Vector3(3.0 + cam_kick * -3.0, -9.0, -4.0)
-		elif state == GameState.TITLE or state == GameState.SELECT or state == GameState.COLLECTION:
-			gun_root.rotation_degrees = Vector3(3.0, -9.0, -4.0)
-		gun_root.position = Vector3(0.42 + sway_x, -0.33 + sway_y + bob.y, -0.70 + bob.z)
-		gun_root.visible = (state != GameState.TITLE and state != GameState.SELECT and state != GameState.COLLECTION and state != GameState.RESULT)
+	# first-person rig: idle / aim sway / recoil spring / reload / cast / ult glow
+	if fp_rig != null:
+		var show_fp: bool = (state == GameState.PLAY or state == GameState.PAUSED) and not hitstop_only and not still_active
+		fp_rig.visible = show_fp
+		var st_info: Dictionary = {
+			"ult_active": ult_active_id != "",
+			"reloading": reload_t > 0.0,
+			"phase": round_phase,
+			"speed": time_scale_mul,
+		}
+		fp_rig.update(dt, cam_yaw, cam_pitch, st_info)
 	# small recoil sway decay
-	gun_sway = gun_sway.lerp(Vector2.ZERO, clamp(dt * 9.0, 0.0, 1.0))
+	gun_sway = gun_sway.lerp(Vector2.ZERO, clampf(dt * 9.0, 0.0, 1.0))
+	# hover flag refresh (also when paused to clear)
+	if state != GameState.PLAY and ui != null:
+		ui.set_hitmarker(0.0, "")
 
 
 # ============================================================ debug helpers (used by shots & selftest)
@@ -2428,7 +3260,8 @@ func debug_aim_at_word(w: Dictionary, snap: bool = true) -> void:
 	if w.is_empty():
 		return
 	var target: Vector3 = _world_head_pos(w)
-	var angs: Vector2 = Cfg.aim_at_point(Cfg.CAM_POS, target)
+	var origin: Vector3 = camera.global_position if camera != null else Cfg.CAM_POS
+	var angs: Vector2 = Cfg.aim_at_point(origin, target)
 	aim_set(angs.x, angs.y)
 	if snap:
 		cam_yaw = aim_yaw
@@ -2453,6 +3286,41 @@ func debug_step(seconds: float, step: float = 1.0 / 60.0) -> void:
 	var n: int = int(round(seconds / step))
 	for i in n:
 		advance(step)
+
+
+func restore_pose_visuals() -> void:
+	# shots helper: re-apply the camera + first-person rig pose after direct state edits.
+	if state == GameState.PLAY or state == GameState.PAUSED:
+		if fp_rig != null:
+			fp_rig.visible = true
+			fp_rig.update(1.0 / 60.0, cam_yaw, cam_pitch, {"ult_active": ult_active_id != ""})
+	refresh_visuals(0.0, true, false)
+
+
+func debug_real_tick(dt: float) -> void:
+	# Selftest hook: one real-time frame (bullet-time / hitstop clocks are driven by real time).
+	advance(dt, true)
+
+
+func _simulate_left_click() -> void:
+	# Selftest hook: feed a real left mouse button press through _unhandled_input.
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = true
+	ev.position = Vector2(640, 360)
+	_unhandled_input(ev)
+
+
+func _simulate_right_click() -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_RIGHT
+	ev.pressed = true
+	ev.position = Vector2(640, 360)
+	_unhandled_input(ev)
+
+
+func debug_force_ult(energy: int = 100) -> void:
+	ult_energy = clampi(energy, 0, Cfg.ULT_ENERGY_MAX)
 
 
 func debug_state_name(st: int) -> String:

@@ -34,6 +34,7 @@ const COL_PINK := Color(1.0, 0.42, 0.78)
 const COL_GREEN := Color(0.40, 1.0, 0.62)
 const COL_RED := Color(1.0, 0.42, 0.42)
 const COL_ORANGE := Color(1.0, 0.62, 0.20)
+const STILL_FRAME_Y := 162.0
 
 var font_cn: Font
 var font_num: Font
@@ -86,6 +87,7 @@ var _sel_mods: Label
 var _sel_stat_rows: Array = []
 var _sel_badge: Label
 var _sel_hint: Label
+var _sel_ult: Label
 
 # ---- hud widgets
 var _hud_quote_panel: Panel
@@ -145,6 +147,79 @@ var _col_prev_btn: Button
 var _col_next_btn: Button
 var _col_quote_ids: Array = []
 
+# ---- v2: ult HUD, cut-in, still moment, floating text, hit marker
+var _hud_ult_panel: Panel
+var _hud_ult_title: Label
+var _hud_ult_hint: Label
+var _hud_ult_bar: ProgressBar
+var _hud_ult_fill: StyleBoxFlat
+var _hud_ult_time: Label
+var _hud_ult_time_bar: ProgressBar
+var _hud_ult_time_fill: StyleBoxFlat
+var _hud_ult_ready: bool = false
+var _hud_ult_active: bool = false
+var _ult_root: Control
+var _ult_dim: ColorRect
+var _ult_sweep: ColorRect
+var _ult_lines: Control
+var _ult_img: TextureRect
+var _ult_fallback_bg: Panel
+var _ult_fallback_portrait: TextureRect
+var _ult_tag_bg: Panel
+var _ult_title_lbl: Label
+var _ult_name_lbl: Label
+var _ult_sub_lbl: Label
+var _ult_cutin_t: float = 0.0
+var _ult_cutin_dur: float = 1.25
+var _ult_cutin_color: Color = Color(1.0, 0.5, 0.1)
+var _ult_cutin_active: bool = false
+var _ult_cutin_id: String = ""
+var _ult_line_seed: int = 0
+var _ult_filter_id: String = ""
+var _ult_filter_on: bool = false
+var _filter_overlay: ColorRect
+var _filter_shader_rect: ColorRect
+var _filter_mat: ShaderMaterial
+var _filter_t: float = 0.0
+var _still_root: Control
+var _still_frame: Control
+var _still_clip: Control
+var _still_tex: TextureRect
+var _still_fallback: Panel
+var _still_fallback_line: Label
+var _still_grade: ColorRect
+var _still_vignette: ColorRect
+var _still_holes_l: Control
+var _still_holes_r: Control
+var _still_movie: Label
+var _still_line: RichTextLabel
+var _still_trans: Label
+var _still_t: float = 0.0
+var _still_dur: float = 1.8
+var _still_active: bool = false
+var _still_pop_t: float = 0.0
+var _still_quote: Dictionary = {}
+var _still_hero: Dictionary = {}
+var _still_has_img: bool = false
+var _floaters: Array = []
+var _top_marker: Control
+var _float_layer: Control
+var _hitmarker_t: float = 0.0
+var _hitmarker_kind: String = ""
+var _hitmarker_show: bool = true
+var _crosshair_hover: bool = false
+var _combo_pop_t: float = 0.0
+var _combo_break_t: float = 0.0
+var _ult_ready_flash_t: float = 0.0
+var _hurt_t: float = 0.0
+var _hurt_flash: ColorRect
+var _hurt_vignette: TextureRect
+var _shield_fx_t: float = 0.0
+var _shield_ring: Control
+var _bullet_fx_t: float = 0.0
+var _still_tex_cache: Dictionary = {}
+var _crack_tex: Texture2D = null
+
 # ---- subtitle strip
 var _sub_panel: Panel
 var _sub_speaker: Label
@@ -170,6 +245,9 @@ func build(main_node: Node) -> void:
 	_build_pause()
 	_build_result()
 	_build_collection()
+	_build_still()
+	_build_ult_cutin()
+	_build_floater_layer()
 	_build_subtitle()
 	show_screen("title")
 
@@ -310,6 +388,757 @@ func _stroke(l: Label, color: Color = Color(0.02, 0.03, 0.08), size: int = 8) ->
 	l.add_theme_constant_override("outline_size", size)
 
 
+# ================================================================ v2: HUD feedback helpers (hitmarker, floaters, ult, hurt)
+
+func _make_vignette_tex() -> Texture2D:
+	# radial transparent-center → dark-red edge (used for the hurt flash quad)
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.45, 0.75, 1.0])
+	g.colors = PackedColorArray([Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.55), Color(1, 1, 1, 1.0)])
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.width = 128
+	t.height = 128
+	t.fill = GradientTexture2D.FILL_RADIAL
+	t.fill_from = Vector2(0.5, 0.5)
+	t.fill_to = Vector2(1.0, 0.5)
+	return t
+
+
+func set_hitmarker(t: float, kind: String) -> void:
+	_hitmarker_t = maxf(0.0, t)
+	_hitmarker_kind = kind if t > 0.0 else ""
+	if _crosshair != null:
+		_crosshair.queue_redraw()
+	if _top_marker != null:
+		_top_marker.queue_redraw()
+
+
+func _draw_top_marker() -> void:
+	# X hit marker (cyan = correct, gold = perfect, red = wrong / player hit) for 0.18 s
+	if _hitmarker_t <= 0.0:
+		return
+	var c: Vector2 = Vector2(W * 0.5, H * 0.5)
+	var u: float = clampf(_hitmarker_t / 0.18, 0.0, 1.0)
+	var hcol: Color = Color(0.55, 0.96, 1.0)
+	if _hitmarker_kind == "perfect":
+		hcol = Color(1.0, 0.84, 0.30)
+	elif _hitmarker_kind == "wrong" or _hitmarker_kind == "hit":
+		hcol = Color(1.0, 0.32, 0.30)
+	var r0: float = 12.0 + (1.0 - u) * 5.0
+	var r1: float = 30.0 + (1.0 - u) * 8.0
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 1.0]:
+			var a: Vector2 = c + Vector2(float(sx) * r0, float(sy) * r0)
+			var b: Vector2 = c + Vector2(float(sx) * r1, float(sy) * r1)
+			_top_marker.draw_line(a, b, Color(0.02, 0.03, 0.08, 0.9 * u), 9.0, true)
+			_top_marker.draw_line(a, b, Color(hcol.r, hcol.g, hcol.b, u), 4.2, true)
+
+
+func is_hitmarker_active() -> bool:
+	return _hitmarker_t > 0.0
+
+
+func hitmarker_spacing(extra: float) -> void:
+	_crosshair_gap = maxf(_crosshair_gap, 14.0 + extra)
+
+
+func set_crosshair_hover(on: bool) -> void:
+	if _crosshair_hover != on:
+		_crosshair_hover = on
+		if _crosshair != null:
+			_crosshair.queue_redraw()
+
+
+func combo_pop() -> void:
+	_combo_pop_t = 0.22
+	if _hud_combo_lbl != null:
+		_hud_combo_lbl.scale = Vector2(1.0, 1.0)
+
+
+func combo_break(had_combo: int) -> void:
+	if had_combo > 0:
+		_combo_break_t = 0.45
+
+
+func flash_ult_ready() -> void:
+	_ult_ready_flash_t = 1.4
+
+
+func hurt_crack() -> void:
+	_hurt_t = 0.5
+
+
+func shield_break_fx() -> void:
+	_shield_fx_t = 0.45
+
+
+func bullet_time_fx(on: bool) -> void:
+	_bullet_fx_t = 0.3 if on else 0.0
+
+
+func _build_floater_layer() -> void:
+	# Screen-space floating texts (+150 / PERFECT! / COMBO ×n): drawn on the HUD above the scene.
+	_float_layer = Control.new()
+	_float_layer.name = "Floaters"
+	_float_layer.position = Vector2.ZERO
+	_float_layer.size = Vector2(W, H)
+	_float_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_float_layer)
+	# v2: hit-marker X drawn on the top-most layer (above the floating text)
+	_top_marker = Control.new()
+	_top_marker.name = "TopMarker"
+	_top_marker.position = Vector2.ZERO
+	_top_marker.size = Vector2(W, H)
+	_top_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_top_marker.draw.connect(_draw_top_marker)
+	root.add_child(_top_marker)
+
+
+func add_floater(pos: Vector2, text: String, color: Color, font_size: int = 28) -> void:
+	if _float_layer == null:
+		return
+	var l := Label.new()
+	l.text = text
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_font_override("font", font_num if _is_ascii(text) else font_cn)
+	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_outline_color", Color(0.03, 0.03, 0.08, 0.95))
+	l.add_theme_constant_override("outline_size", 8)
+	l.position = pos - Vector2(90.0, 30.0)
+	l.size = Vector2(180.0, 44.0)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_float_layer.add_child(l)
+	_floaters.append({"node": l, "t": 0.0, "life": 0.78, "vy": -70.0, "drift": 14.0 * (1.0 if _floaters.size() % 2 == 0 else -1.0)})
+	if _floaters.size() > 40:
+		var old: Dictionary = _floaters.pop_front()
+		var on = old.get("node", null)
+		if on != null and is_instance_valid(on):
+			if on.get_parent() != null:
+				on.get_parent().remove_child(on)
+			on.free()
+
+
+func floater_count() -> int:
+	return _floaters.size()
+
+
+func _tick_floaters(dt: float) -> void:
+	var keep: Array = []
+	for f in _floaters:
+		f["t"] = float(f["t"]) + dt
+		var n: Label = f["node"]
+		if float(f["t"]) >= float(f["life"]) or n == null or not is_instance_valid(n):
+			if n != null and is_instance_valid(n):
+				if n.get_parent() != null:
+					n.get_parent().remove_child(n)
+				n.free()
+			continue
+		var u: float = float(f["t"]) / float(f["life"])
+		n.position.y += float(f["vy"]) * dt * (1.0 - 0.5 * u)
+		n.position.x += float(f["drift"]) * dt
+		n.modulate.a = clampf(1.0 - (u - 0.65) / 0.35, 0.0, 1.0)
+		var sc: float = 0.8 + 0.45 * minf(1.0, u * 5.0)
+		n.scale = Vector2(sc, sc)
+		n.pivot_offset = Vector2(90, 22)
+		keep.append(f)
+	_floaters = keep
+
+
+func clear_floaters() -> void:
+	for f in _floaters:
+		var n = f.get("node", null)
+		if n != null and is_instance_valid(n):
+			if n.get_parent() != null:
+				n.get_parent().remove_child(n)
+			n.free()
+	_floaters = []
+
+
+func _set_ult_hud(g) -> void:
+	if _hud_ult_title == null:
+		return
+	var hid: String = str(g.hero_id)
+	var un: String = Cfg.hero_ult_name(g.hero)
+	_hud_ult_title.text = "大招 · %s" % un
+	_hud_ult_bar.value = float(g.ult_energy)
+	var pct: int = int(round(float(g.ult_energy) / float(Cfg.ULT_ENERGY_MAX) * 100.0))
+	var active: bool = (g.ult_active_id != "" and g.ult_time_left > 0.0)
+	var ready: bool = g.ult_energy >= Cfg.ULT_ENERGY_MAX and not active
+	_hud_ult_ready = ready
+	_hud_ult_active = active
+	var hc: Color = g.hero.get("color", Color(1.0, 0.45, 0.08))
+	var ac: Color = g.hero.get("accent", Color(0.1, 0.85, 1.0))
+	if active:
+		var frac: float = clampf(g.ult_time_left / maxf(g.ult_dur, 0.01), 0.0, 1.0)
+		_hud_ult_hint.text = "发动中 · 剩余 %.1fs" % g.ult_time_left
+		_hud_ult_hint.add_theme_color_override("font_color", Color(1, 1, 1))
+		_hud_ult_fill.bg_color = hc.lightened(0.15)
+		_hud_ult_bar.value = frac * 100.0
+		_hud_ult_time.text = "%.1fs" % g.ult_time_left
+		_hud_ult_title.add_theme_color_override("font_color", hc.lightened(0.4))
+		var sb := _style(Color(hc.r * 0.22 + 0.03, hc.g * 0.22 + 0.03, hc.b * 0.22 + 0.05, 0.92), Color(hc.r, hc.g, hc.b, 0.95), 2, 14, Color(hc.r, hc.g, hc.b, 0.45), 12)
+		_hud_ult_panel.add_theme_stylebox_override("panel", sb)
+	elif ready:
+		_hud_ult_hint.text = "能量已满！按 F 或 鼠标右键 释放"
+		_hud_ult_hint.add_theme_color_override("font_color", COL_GOLD)
+		_hud_ult_fill.bg_color = COL_GOLD
+		_hud_ult_time.text = "READY"
+		_hud_ult_title.add_theme_color_override("font_color", COL_GOLD)
+		_hud_ult_panel.add_theme_stylebox_override("panel", _style(Color(0.28, 0.17, 0.03, 0.92), Color(1.0, 0.82, 0.30, 0.95), 2, 14, Color(1.0, 0.7, 0.2, 0.5), 14))
+	else:
+		_hud_ult_hint.text = "能量 %d%% · 正确命中 +%d" % [pct, Cfg.ULT_ENERGY_PER_HIT]
+		_hud_ult_hint.add_theme_color_override("font_color", COL_DIM)
+		_hud_ult_fill.bg_color = ac.lerp(hc, 0.4)
+		_hud_ult_time.text = ""
+		_hud_ult_title.add_theme_color_override("font_color", COL_GOLD.lerp(ac, 0.3))
+		_hud_ult_panel.add_theme_stylebox_override("panel", _style(Color(0.04, 0.045, 0.11, 0.86), Color(0.45, 0.55, 0.95, 0.55), 1, 14, Color(0, 0, 0, 0.35), 6))
+
+
+# ---------------------------------------------------------------- ult cut-in
+
+func _build_ult_cutin() -> void:
+	_ult_root = Control.new()
+	_ult_root.name = "UltCutin"
+	_ult_root.position = Vector2.ZERO
+	_ult_root.size = Vector2(W, H)
+	_ult_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ult_root.visible = false
+	_ult_root.process_mode = Node.PROCESS_MODE_PAUSABLE
+	root.add_child(_ult_root)
+	_ult_dim = ColorRect.new()
+	_ult_dim.name = "Dim"
+	_ult_dim.position = Vector2.ZERO
+	_ult_dim.size = Vector2(W, H)
+	_ult_dim.color = Color(0.01, 0.01, 0.04, 0.55)
+	_ult_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ult_root.add_child(_ult_dim)
+	_ult_sweep = ColorRect.new()
+	_ult_sweep.name = "Sweep"
+	_ult_sweep.position = Vector2(0, 150)
+	_ult_sweep.size = Vector2(W, 420)
+	_ult_sweep.color = Color(1.0, 0.5, 0.1, 0.35)
+	_ult_sweep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ult_root.add_child(_ult_sweep)
+	_ult_lines = Control.new()
+	_ult_lines.name = "SpeedLines"
+	_ult_lines.position = Vector2.ZERO
+	_ult_lines.size = Vector2(W, H)
+	_ult_lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ult_lines.draw.connect(_draw_speed_lines)
+	_ult_root.add_child(_ult_lines)
+	# fallback: colored block + enlarged portrait (used when ui/cutins/{id}.png is missing)
+	_ult_fallback_bg = Panel.new()
+	_ult_fallback_bg.name = "FallbackBg"
+	_ult_fallback_bg.position = Vector2(640, 110)
+	_ult_fallback_bg.size = Vector2(1024, 500)
+	_ult_fallback_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ult_root.add_child(_ult_fallback_bg)
+	_ult_fallback_portrait = TextureRect.new()
+	_ult_fallback_portrait.position = Vector2(40, 50)
+	_ult_fallback_portrait.size = Vector2(400, 400)
+	_ult_fallback_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_ult_fallback_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_ult_fallback_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ult_fallback_bg.add_child(_ult_fallback_portrait)
+	_ult_img = TextureRect.new()
+	_ult_img.name = "Cutin"
+	_ult_img.position = Vector2(640, 110)
+	_ult_img.size = Vector2(1024, 500)
+	_ult_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_ult_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_ult_img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ult_root.add_child(_ult_img)
+	_ult_tag_bg = Panel.new()
+	_ult_tag_bg.name = "UltTagBg"
+	_ult_tag_bg.position = Vector2(W * 0.5 - 96, 52)
+	_ult_tag_bg.size = Vector2(192, 42)
+	_ult_tag_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ult_root.add_child(_ult_tag_bg)
+	_ult_title_lbl = _label(_ult_root, "ULTIMATE", Vector2(0, 53), Vector2(W, 40), 26, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER, Color(0.03, 0.03, 0.1), 8, Color(0, 0, 0, 0.0), 0, 1)
+	_ult_name_lbl = _label(_ult_root, "全知检索", Vector2(0, 486), Vector2(W, 84), 66, COL_GOLD, HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER, Color(0.08, 0.04, 0.02), 14, Color(0, 0, 0, 0.6), 8, 0)
+	_ult_sub_lbl = _label(_ult_root, "", Vector2(0, 572), Vector2(W, 40), 24, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER, Color(0.06, 0.04, 0.12), 8, Color(0, 0, 0, 0.5), 4, 0)
+
+
+func _cutin_tex(id: String) -> Texture2D:
+	if _portrait_cache.has("cutin_" + id):
+		return _portrait_cache["cutin_" + id]
+	var tex: Texture2D = null
+	var path: String = ProjectSettings.globalize_path("res://ui/cutins/%s.png" % id)
+	if FileAccess.file_exists(path):
+		var img: Image = Image.load_from_file(path)
+		if img != null and not img.is_empty():
+			tex = ImageTexture.create_from_image(img)
+	_portrait_cache["cutin_" + id] = tex
+	return tex
+
+
+func show_ult_cutin(hero_id_v: String, hero: Dictionary, dur: float) -> void:
+	if _ult_root == null:
+		return
+	_ult_cutin_active = true
+	_ult_cutin_id = hero_id_v
+	_ult_cutin_t = dur
+	_ult_cutin_dur = maxf(dur, 0.3)
+	var hc: Color = hero.get("color", Color(1.0, 0.45, 0.08))
+	var ac: Color = hero.get("accent", Color(0.1, 0.85, 1.0))
+	_ult_cutin_color = hc
+	_ult_line_seed = int(Time.get_ticks_msec() % 997) + hero_id_v.length() * 13
+	var tex: Texture2D = _cutin_tex(hero_id_v)
+	_ult_img.texture = tex
+	_ult_img.visible = tex != null
+	_ult_fallback_bg.visible = tex == null
+	if tex == null:
+		_ult_fallback_bg.add_theme_stylebox_override("panel", _style(Color(hc.r * 0.35, hc.g * 0.35, hc.b * 0.35, 0.9), ac, 4, 28, Color(hc.r, hc.g, hc.b, 0.6), 30))
+		_ult_fallback_portrait.texture = _portrait(hero_id_v)
+		_ult_fallback_portrait.position = Vector2(60, 50)
+		_ult_fallback_portrait.size = Vector2(400, 400)
+	_ult_sweep.color = Color(hc.r, hc.g, hc.b, 0.45)
+	_ult_tag_bg.add_theme_stylebox_override("panel", _style(Color(0.03, 0.03, 0.08, 0.88), Color(ac.r, ac.g, ac.b, 0.9), 2, 14, Color(hc.r, hc.g, hc.b, 0.4), 8))
+	# the cut-in itself carries the voice line: keep the bottom subtitle strip out of the way
+	if _sub_panel != null:
+		_sub_panel.visible = false
+	subtitle_t = 0.0
+	_ult_name_lbl.text = Cfg.hero_ult_name(hero)
+	_ult_name_lbl.add_theme_color_override("font_color", hc.lightened(0.4))
+	_ult_title_lbl.add_theme_color_override("font_color", ac.lightened(0.3))
+	_ult_sub_lbl.text = str(Cfg.VOICE_LINES.get(hero_id_v, {}).get("ult", ""))
+	_ult_root.visible = true
+	_ult_root.modulate.a = 1.0
+	_ult_lines.queue_redraw()
+
+
+func is_ult_cutin_active() -> bool:
+	return _ult_cutin_active
+
+
+func set_ult_cutin(hero_id_v: String, dur: float) -> void:
+	# compatibility helper: "" hides
+	if hero_id_v == "" or dur <= 0.0:
+		_ult_cutin_active = false
+		_ult_cutin_t = 0.0
+		if _ult_root != null:
+			_ult_root.visible = false
+
+
+func show_ult_subtitle(text: String) -> void:
+	if _ult_sub_lbl != null and text != "":
+		_ult_sub_lbl.text = text
+
+
+func _tick_ult_cutin(dt: float) -> void:
+	if not _ult_cutin_active or _ult_root == null:
+		return
+	_ult_cutin_t = maxf(0.0, _ult_cutin_t - dt)
+	var u: float = 1.0 - clampf(_ult_cutin_t / _ult_cutin_dur, 0.0, 1.0)
+	# slide in from the right with overshoot (0..0.18), hold, slide out left (0.82..1.0)
+	var slide: float = 0.0
+	var alpha: float = 1.0
+	if u < 0.16:
+		var k: float = u / 0.16
+		slide = (1.0 - ease(k, 0.35)) * 1400.0
+	elif u > 0.80:
+		var k2: float = (u - 0.80) / 0.20
+		slide = -ease(k2, 2.0) * 1500.0
+		alpha = 1.0 - k2 * 0.6
+	if u > 0.94:
+		alpha = clampf((1.0 - u) / 0.06, 0.0, 1.0)
+	_ult_root.modulate.a = alpha
+	_ult_dim.color = Color(0.01, 0.01, 0.04, 0.55 * clampf(u / 0.12, 0.0, 1.0))
+	_ult_sweep.position.x = -W + fmod(u * 2.6, 1.0) * (W * 2.0)
+	_ult_img.position.x = 640.0 - 512.0 + slide
+	_ult_fallback_bg.position.x = 640.0 - 512.0 + slide
+	_ult_title_lbl.position.x = slide
+	_ult_tag_bg.position.x = W * 0.5 - 96 + slide
+	_ult_name_lbl.position.x = slide * 0.6
+	_ult_sub_lbl.position.x = slide * 0.4
+	var pop: float = 1.0 + 0.12 * sin(clampf(u / 0.16, 0.0, 1.0) * PI)
+	_ult_name_lbl.pivot_offset = Vector2(W * 0.5, 42)
+	_ult_name_lbl.scale = Vector2(pop, pop)
+	if _ult_lines != null:
+		_ult_lines.queue_redraw()
+	if _ult_cutin_t <= 0.0:
+		_ult_cutin_active = false
+		_ult_root.visible = false
+		_ult_img.texture = null
+
+
+func _draw_speed_lines() -> void:
+	# radial anime speed lines around the cut-in
+	if _ult_lines == null:
+		return
+	var c: Vector2 = Vector2(W * 0.5, H * 0.5)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _ult_line_seed
+	var col: Color = _ult_cutin_color.lightened(0.25)
+	for i in 46:
+		var a: float = TAU * float(i) / 46.0 + rng.randf_range(-0.05, 0.05)
+		var r0: float = rng.randf_range(300.0, 420.0)
+		var r1: float = 760.0
+		var p0: Vector2 = c + Vector2(cos(a), sin(a)) * r0
+		var p1: Vector2 = c + Vector2(cos(a), sin(a)) * r1
+		var wd: float = rng.randf_range(1.5, 5.0)
+		_ult_lines.draw_line(p0, p1, Color(col.r, col.g, col.b, 0.35), wd, true)
+
+
+# ---------------------------------------------------------------- active ult filter (starfield / electric etc.)
+
+func set_ult_filter(id: String, on: bool, dur: float = 0.0) -> void:
+	_ult_filter_id = id if on else ""
+	_ult_filter_on = on
+	_filter_t = 0.0
+	if _filter_overlay == null:
+		return
+	if not on:
+		_filter_overlay.color = Color(0, 0, 0, 0)
+		if _filter_shader_rect != null:
+			_filter_shader_rect.visible = false
+		return
+	var hc: Color = _hero_color
+	# shader-based starfield for luna; simple tinted vignette for others
+	if _filter_shader_rect != null and _filter_mat != null and id == "luna":
+		_filter_shader_rect.visible = true
+		_filter_mat.set_shader_parameter("tint", hc)
+		_filter_mat.set_shader_parameter("intensity", 0.85)
+		_filter_overlay.color = Color(0.25, 0.1, 0.5, 0.0)
+	else:
+		if _filter_shader_rect != null:
+			_filter_shader_rect.visible = false
+		var a: float = 0.0
+		match id:
+			"nova":
+				a = 0.10
+			"mira":
+				a = 0.10
+			"volt":
+				a = 0.12
+			"echo":
+				a = 0.12
+			"blaze":
+				a = 0.08
+		_filter_overlay.color = Color(hc.r, hc.g, hc.b, a)
+
+
+func is_ult_filter_on() -> bool:
+	return _ult_filter_on
+
+
+func _tick_ult_filter(dt: float) -> void:
+	if not _ult_filter_on or _filter_overlay == null:
+		return
+	_filter_t += dt
+	if _ult_filter_id == "echo":
+		# expanding sound rings
+		_filter_overlay.color = Color(_hero_color.r, _hero_color.g, _hero_color.b, 0.10 + 0.06 * sin(_filter_t * 6.0))
+	elif _ult_filter_id == "volt":
+		_filter_overlay.color = Color(_hero_color.r, _hero_color.g, _hero_color.b, 0.08 + 0.05 * absf(sin(_filter_t * 23.0)))
+	elif _ult_filter_id == "luna":
+		if _filter_mat != null and _filter_shader_rect != null and _filter_shader_rect.visible:
+			_filter_mat.set_shader_parameter("time", _filter_t)
+
+
+# ---------------------------------------------------------------- still moment (cinema still)
+
+func _build_still() -> void:
+	_still_root = Control.new()
+	_still_root.name = "StillMoment"
+	_still_root.position = Vector2.ZERO
+	_still_root.size = Vector2(W, H)
+	_still_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_still_root.visible = false
+	_still_root.process_mode = Node.PROCESS_MODE_PAUSABLE
+	root.add_child(_still_root)
+	# frame: centered upper area, ~58% of the screen width (16:9)
+	var fw: float = 760.0
+	var fh: float = fw * 9.0 / 16.0   # 427.5
+	var fx: float = (W - fw) * 0.5     # 260
+	var fy: float = STILL_FRAME_Y
+	_still_frame = Control.new()
+	_still_frame.name = "Frame"
+	_still_frame.position = Vector2(fx, fy)
+	_still_frame.size = Vector2(fw, fh)
+	_still_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_still_root.add_child(_still_frame)
+	# black letterbox bars above/below (cinema scope)
+	_rect(_still_root, Rect2(fx - 14, fy - 16, fw + 28, 16), Color(0.0, 0.0, 0.0, 0.92), "BarTop")
+	_rect(_still_root, Rect2(fx - 14, fy + fh, fw + 28, 16), Color(0.0, 0.0, 0.0, 0.92), "BarBottom")
+	# image (clipped inside frame)
+	_still_clip = Control.new()
+	_still_clip.name = "Clip"
+	_still_clip.position = Vector2(0, 0)
+	_still_clip.size = Vector2(fw, fh)
+	_still_clip.clip_contents = true
+	_still_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_still_frame.add_child(_still_clip)
+	_still_tex = TextureRect.new()
+	_still_tex.name = "StillImage"
+	_still_tex.position = Vector2(0, 0)
+	_still_tex.size = Vector2(fw, fh)
+	_still_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_still_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_still_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_still_clip.add_child(_still_tex)
+	# fallback text card (v1-style) when no still image exists
+	_still_fallback = Panel.new()
+	_still_fallback.name = "FallbackCard"
+	_still_fallback.position = Vector2(0, 0)
+	_still_fallback.size = Vector2(fw, fh)
+	_still_fallback.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_still_frame.add_child(_still_fallback)
+	_still_fallback_line = _label(_still_fallback, "", Vector2(20, 40), Vector2(fw - 40, fh - 80), 34, Color(1.0, 0.95, 0.8), HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER, Color(0.05, 0.04, 0.1), 8, Color(0, 0, 0, 0.0), 0, 1, true)
+	_still_fallback_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# film grain / grade overlay
+	_still_grade = ColorRect.new()
+	_still_grade.name = "Grade"
+	_still_grade.position = Vector2(0, 0)
+	_still_grade.size = Vector2(fw, fh)
+	_still_grade.color = Color(1.0, 0.9, 0.7, 0.06)
+	_still_grade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_still_frame.add_child(_still_grade)
+	# sprocket holes on left/right film edges
+	_still_holes_l = Control.new()
+	_still_holes_l.name = "HolesL"
+	_still_holes_l.position = Vector2(0, 0)
+	_still_holes_l.size = Vector2(22, fh)
+	_still_holes_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_still_holes_l.draw.connect(_draw_sprockets.bind(_still_holes_l))
+	_still_frame.add_child(_still_holes_l)
+	_still_holes_r = Control.new()
+	_still_holes_r.name = "HolesR"
+	_still_holes_r.position = Vector2(fw - 22, 0)
+	_still_holes_r.size = Vector2(22, fh)
+	_still_holes_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_still_holes_r.draw.connect(_draw_sprockets.bind(_still_holes_r))
+	_still_frame.add_child(_still_holes_r)
+	# warm edge vignette on the still
+	_still_vignette = ColorRect.new()
+	_still_vignette.name = "Vignette"
+	_still_vignette.position = Vector2(0, 0)
+	_still_vignette.size = Vector2(fw, fh)
+	_still_vignette.color = Color(0.05, 0.03, 0.08, 0.22)
+	_still_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_still_frame.add_child(_still_vignette)
+	# captions below the frame: movie title, full English line with highlighted answer, translation
+	_still_movie = _label(_still_root, "", Vector2(fx, fy + fh + 16), Vector2(fw, 26), 16, Color(1.0, 0.86, 0.5), HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER, Color(0.03, 0.03, 0.08), 5, Color(0, 0, 0, 0.5), 4)
+	_still_line = _rtl(_still_root, Rect2(fx - 40, fy + fh + 43, fw + 80, 44), 32, true, true)
+	_still_line.fit_content = false
+	_still_trans = _label(_still_root, "", Vector2(fx - 40, fy + fh + 87), Vector2(fw + 80, 28), 19, Color(0.92, 0.95, 1.0), HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER, Color(0.02, 0.03, 0.08), 5, Color(0, 0, 0, 0.4), 3)
+	# soft dark scrim behind captions so they read over the scene
+	_still_frame.visible = true
+
+
+func _draw_sprockets(ctrl: Control) -> void:
+	# film sprocket holes: dark strip with rounded light holes
+	var h: float = ctrl.size.y
+	ctrl.draw_rect(Rect2(0, 0, ctrl.size.x, h), Color(0.02, 0.02, 0.03, 0.96))
+	var step: float = 26.0
+	var y: float = 8.0
+	while y + 14.0 < h:
+		ctrl.draw_rect(Rect2(5, y, 12, 14), Color(0.80, 0.78, 0.70, 0.85))
+		y += step
+
+
+func _still_tex_for(qid: String) -> Texture2D:
+	if _still_tex_cache.has(qid):
+		return _still_tex_cache[qid]
+	var tex: Texture2D = null
+	var path: String = "res://assets/stills/%s.jpg" % qid
+	if FileAccess.file_exists(path):
+		var img: Image = Image.load_from_file(ProjectSettings.globalize_path(path))
+		if img != null and not img.is_empty():
+			tex = ImageTexture.create_from_image(img)
+	_still_tex_cache[qid] = tex
+	return tex
+
+
+func show_still(q: Dictionary, tex: Texture2D, has_image: bool, dur: float, hero: Dictionary) -> void:
+	if _still_root == null:
+		return
+	_still_quote = q
+	_still_hero = hero
+	_still_has_img = has_image and tex != null
+	_still_t = 0.0
+	_still_dur = maxf(dur, 0.8)
+	_still_active = true
+	_still_pop_t = 0.26
+	_still_root.visible = true
+	_still_root.modulate.a = 1.0
+	# hide the bottom subtitle strip while the still is showing
+	if _sub_panel != null:
+		_sub_panel.visible = false
+	subtitle_t = 0.0
+	var hc: Color = hero.get("color", Color(1.0, 0.45, 0.08))
+	var ans: String = str(q.get("answer", ""))
+	var line: String = str(q.get("line", ""))
+	var parts: PackedStringArray = line.split("___")
+	var before: String = parts[0] if parts.size() > 0 else line
+	var after: String = parts[1] if parts.size() > 1 else ""
+	var ans_col: String = hc.lightened(0.35).to_html(false)
+	_still_line.text = "[center]%s[b][color=#%s]%s[/color][/b]%s[/center]" % [_esc(before), ans_col, _esc(ans), _esc(after)]
+	_still_line.fit_content = false
+	_still_movie.text = "《%s》 %s · %d" % [str(q.get("movie_cn", "")), str(q.get("movie_en", "")), int(q.get("year", 0))]
+	_still_trans.text = str(q.get("translation", ""))
+	_still_tex.texture = tex if _still_has_img else null
+	_still_tex.visible = _still_has_img
+	_still_fallback.visible = not _still_has_img
+	_still_fallback.add_theme_stylebox_override("panel", _style(Color(0.05, 0.04, 0.11, 0.94), Color(hc.r, hc.g, hc.b, 0.9), 3, 18, Color(hc.r, hc.g, hc.b, 0.35), 18))
+	if not _still_has_img:
+		_still_fallback_line.text = Quotes_answer_in_line(q)
+		_still_fallback_line.add_theme_color_override("font_color", Color(1.0, 0.95, 0.8))
+	_still_grade.color = Color(1.0, 0.9, 0.7, 0.05 if _still_has_img else 0.0)
+	_still_vignette.visible = _still_has_img
+	_still_holes_l.visible = _still_has_img
+	_still_holes_r.visible = _still_has_img
+	# smaller caption stack when the image is missing (card itself carries the sentence)
+	_still_line.visible = _still_has_img
+	_still_root.modulate.a = 1.0
+	_still_holes_l.queue_redraw()
+	_still_holes_r.queue_redraw()
+	_apply_still_pose(0.0)
+
+
+var _still_quotes_ref = preload("res://scripts/quotes_data.gd")
+
+
+func Quotes_answer_in_line(q: Dictionary) -> String:
+	return _still_quotes_ref.answer_in_line(q)
+
+
+func is_still_active() -> bool:
+	return _still_active and _still_root != null and _still_root.visible
+
+
+func still_frame_rect() -> Rect2:
+	if _still_frame == null:
+		return Rect2()
+	return Rect2(_still_frame.position, _still_frame.size)
+
+
+func _apply_still_pose(u: float) -> void:
+	# Ken Burns: slow zoom + pan on the still image; pop-in scale on the whole frame.
+	var fw: float = _still_frame.size.x
+	var fh: float = _still_frame.size.y
+	var kb: float = clampf(u, 0.0, 1.0)
+	var z: float = 1.06 + 0.10 * kb
+	var px: float = lerpf(-0.025, 0.02, kb) * fw
+	var py: float = lerpf(0.015, -0.015, kb) * fh
+	if _still_has_img:
+		# expand the TextureRect around the center so zoom/pan never reveals a border
+		var sz: Vector2 = Vector2(fw, fh) * z
+		_still_tex.pivot_offset = Vector2(fw, fh) * 0.5
+		_still_tex.size = sz
+		_still_tex.position = Vector2((fw - sz.x) * 0.5 + px, (fh - sz.y) * 0.5 + py)
+	else:
+		_still_tex.size = Vector2(fw, fh)
+		_still_tex.position = Vector2.ZERO
+	# pop-in: white flash fades out while the frame scales from 1.12 → 1.0
+	if _still_pop_t > 0.0:
+		var k: float = 1.0 - clampf(_still_pop_t / 0.26, 0.0, 1.0)
+		var sc: float = lerpf(1.12, 1.0, ease(k, 0.3))
+		_still_frame.pivot_offset = Vector2(fw, fh) * 0.5
+		_still_frame.scale = Vector2(sc, sc)
+		_still_frame.position = Vector2((W - fw) * 0.5, STILL_FRAME_Y)
+		_still_frame.modulate = Color(1.0 + 1.4 * (1.0 - k), 1.0 + 1.4 * (1.0 - k), 1.0 + 1.4 * (1.0 - k), 1.0)
+	else:
+		_still_frame.scale = Vector2.ONE
+		_still_frame.modulate = Color(1, 1, 1, 1)
+	# fade out in the last 12 %
+	var a: float = 1.0
+	if u > 0.88:
+		a = clampf((1.0 - u) / 0.12, 0.0, 1.0)
+	_still_root.modulate.a = a
+
+
+func tick_still(dt: float) -> void:
+	if not _still_active or _still_root == null:
+		return
+	_still_t += dt
+	_still_pop_t = maxf(0.0, _still_pop_t - dt)
+	_apply_still_pose(_still_t / maxf(_still_dur, 0.01))
+
+
+func hide_still() -> void:
+	_still_active = false
+	_still_t = 0.0
+	if _still_root != null:
+		_still_root.visible = false
+		_still_root.modulate.a = 1.0
+	if _still_frame != null:
+		_still_frame.scale = Vector2.ONE
+		_still_frame.modulate = Color(1, 1, 1, 1)
+	if _still_tex != null:
+		_still_tex.texture = null
+
+
+func show_quote_line(line: String, translation: String, dur: float) -> void:
+	# Caption used on RESOLVED for a correct hit (subtitle strip shows the English line).
+	last_subtitle_text = line
+
+
+# ---------------------------------------------------------------- per-frame tick additions
+
+func _tick_v2(dt: float) -> void:
+	_tick_floaters(dt)
+	_tick_ult_cutin(dt)
+	_tick_ult_filter(dt)
+	if _hitmarker_t > 0.0:
+		_hitmarker_t = maxf(0.0, _hitmarker_t - dt)
+		if _top_marker != null:
+			_top_marker.queue_redraw()
+	if _combo_pop_t > 0.0:
+		_combo_pop_t = maxf(0.0, _combo_pop_t - dt)
+		if _hud_combo_lbl != null:
+			var k: float = _combo_pop_t / 0.22
+			_hud_combo_lbl.pivot_offset = Vector2(74, 13)
+			var sc: float = 1.0 + 0.35 * sin(k * PI)
+			_hud_combo_lbl.scale = Vector2(sc, sc)
+	if _combo_break_t > 0.0:
+		_combo_break_t = maxf(0.0, _combo_break_t - dt)
+		if _hud_combo_lbl != null:
+			var k2: float = _combo_break_t / 0.45
+			_hud_combo_lbl.position.x = sin(_combo_break_t * 70.0) * 6.0 * k2
+			_hud_combo_lbl.add_theme_color_override("font_color", COL_RED if k2 > 0.0 else (COL_GOLD if main.combo > 0 else COL_DIM))
+			if _combo_break_t <= 0.0:
+				_hud_combo_lbl.position.x = 0.0
+	if _ult_ready_flash_t > 0.0:
+		_ult_ready_flash_t = maxf(0.0, _ult_ready_flash_t - dt)
+		if _hud_ult_panel != null:
+			_hud_ult_panel.modulate.a = 0.6 + 0.4 * absf(sin(_ult_ready_flash_t * 10.0))
+			if _ult_ready_flash_t <= 0.0:
+				_hud_ult_panel.modulate.a = 1.0
+	if _hurt_t > 0.0:
+		_hurt_t = maxf(0.0, _hurt_t - dt)
+		if _hurt_flash != null:
+			var hu: float = _hurt_t / 0.5
+			_hurt_flash.color = Color(1.0, 0.10, 0.08, 0.26 * hu)
+			# pulse the vignette scale for a shake feel
+			_hurt_flash.position = Vector2(sin(_hurt_t * 80.0) * 8.0 * hu, cos(_hurt_t * 67.0) * 6.0 * hu)
+			if _hurt_vignette != null:
+				_hurt_vignette.modulate = Color(1.0, 0.15, 0.10, 0.85 * hu)
+				_hurt_vignette.position = _hurt_flash.position
+			if _hurt_t <= 0.0:
+				_hurt_flash.color = Color(1.0, 0.1, 0.08, 0.0)
+				_hurt_flash.position = Vector2.ZERO
+				if _hurt_vignette != null:
+					_hurt_vignette.modulate = Color(1.0, 0.15, 0.10, 0.0)
+	if _shield_fx_t > 0.0:
+		_shield_fx_t = maxf(0.0, _shield_fx_t - dt)
+	if _bullet_fx_t > 0.0:
+		_bullet_fx_t = maxf(0.0, _bullet_fx_t - dt)
+	if _filter_shader_rect != null and _filter_shader_rect.visible:
+		_filter_t += dt
+		if _filter_mat != null and _ult_filter_id == "luna":
+			_filter_mat.set_shader_parameter("time", _filter_t)
+	# crosshair hover state
+	if main != null and main.has_method("debug_state_name"):
+		var hov: bool = false
+		if int(main.state) == 1 and int(main.round_phase) == 1:
+			hov = int(main.hover_word_idx) >= 0
+		set_crosshair_hover(hov)
+
+
 # ================================================================ TITLE
 
 func _build_title() -> void:
@@ -392,9 +1221,9 @@ func _build_title() -> void:
 	_btn_collection.pressed.connect(func(): collection_open_requested.emit())
 	# bottom hint bar
 	var hint_panel := _panel(t, Rect2(40, 596, 780, 44), _style(Color(0.03, 0.04, 0.10, 0.82), Color(0.40, 0.50, 0.85, 0.45), 1, 14, Color(0, 0, 0, 0.3), 6), "HintBar")
-	_label(hint_panel, "鼠标移动 瞄准    左键 开火    R 换弹    Esc 暂停    Enter / 空格 确认 · 跳过    A / D 选角", Vector2(0, 0), Vector2(780, 44), 17, Color(0.9, 0.94, 1.0), HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER)
+	_label(hint_panel, "鼠标 瞄准    左键 开火    F / 右键 大招    R 换弹    Esc 暂停    Enter / 空格 确认 · 跳过", Vector2(0, 0), Vector2(780, 44), 17, Color(0.9, 0.94, 1.0), HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER)
 	_title_hint = _label(t, "30+ 部经典电影台词 · 6 名 AI 拟人少女 · 8 回合通关", Vector2(40, 650), Vector2(760, 26), 15, Color(0.70, 0.78, 0.96), HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER, Color(0.02, 0.03, 0.1), 4)
-	_label(t, "WORD SHOT v1.0 · Godot 4.8", Vector2(40, 690), Vector2(260, 22), 12, Color(0.5, 0.58, 0.78, 0.85))
+	_label(t, "WORD SHOT v2.0 · Godot 4.8", Vector2(40, 690), Vector2(260, 22), 12, Color(0.5, 0.58, 0.78, 0.85))
 
 
 func _diff_pill_style(active: bool, col: Color) -> StyleBoxFlat:
@@ -498,7 +1327,7 @@ func _build_select() -> void:
 	var btn_ok := _button(s, "确认出战 Enter", Rect2(1138, 14, 118, 42), true, 16, _accent)
 	btn_ok.pressed.connect(func(): select_confirmed.emit())
 	# detail panel (left)
-	var dp := _panel(s, Rect2(24, 86, 432, 444), _style(Color(0.03, 0.045, 0.105, 0.9), Color(0.42, 0.52, 0.9, 0.6), 1, 18, Color(0, 0, 0, 0.45), 12), "DetailPanel")
+	var dp := _panel(s, Rect2(24, 86, 432, 448), _style(Color(0.03, 0.045, 0.105, 0.9), Color(0.42, 0.52, 0.9, 0.6), 1, 18, Color(0, 0, 0, 0.45), 12), "DetailPanel")
 	_rect(dp, Rect2(14, 14, 140, 140), Color(0.07, 0.11, 0.22, 0.95), "PortraitBg")
 	_sel_portrait = TextureRect.new()
 	_sel_portrait.position = Vector2(14, 14)
@@ -511,22 +1340,26 @@ func _build_select() -> void:
 	_sel_en_title = _label(dp, "NOVA · 万能助手", Vector2(170, 62), Vector2(256, 26), 18, _accent, HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_TOP, Color(0, 0, 0), 0, Color(0, 0, 0, 0), 0, 0)
 	_sel_tagline = _label(dp, "", Vector2(170, 92), Vector2(256, 24), 17, COL_GOLD)
 	_sel_badge = _label(dp, "", Vector2(170, 122), Vector2(256, 24), 14, COL_GREEN)
-	_sel_trait = _label(dp, "", Vector2(16, 166), Vector2(402, 64), 15, Color(0.88, 0.92, 1.0), HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_TOP, Color(0, 0, 0), 0, Color(0, 0, 0, 0), 0, 0, true)
-	_sel_mods = _label(dp, "", Vector2(16, 234), Vector2(404, 24), 13, Color(0.62, 0.95, 1.0), HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_TOP, Color(0, 0, 0), 0, Color(0, 0, 0, 0), 0, 0)
-	# stat rows: label + 5 segments + grade letter
+	_sel_trait = _label(dp, "", Vector2(16, 160), Vector2(402, 42), 14, Color(0.88, 0.92, 1.0), HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_TOP, Color(0, 0, 0), 0, Color(0, 0, 0, 0), 0, 0, true)
+	_sel_mods = _label(dp, "", Vector2(16, 206), Vector2(404, 22), 12, Color(0.62, 0.95, 1.0), HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_TOP, Color(0, 0, 0), 0, Color(0, 0, 0, 0), 0, 0)
+	# stat rows: label + 5 segments + grade letter (compressed: 4 rows from y=234, step 33)
 	for i in Cfg.STAT_KEYS.size():
-		var y: float = 268.0 + float(i) * 40.0
-		var lab := _label(dp, Cfg.STAT_LABELS[i], Vector2(18, y), Vector2(70, 32), 19, Color(0.86, 0.90, 1.0), HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_CENTER)
+		var y: float = 234.0 + float(i) * 33.0
+		var lab := _label(dp, Cfg.STAT_LABELS[i], Vector2(18, y), Vector2(70, 28), 18, Color(0.86, 0.90, 1.0), HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_CENTER)
 		var segs: Array = []
 		for k in 5:
 			var seg := Panel.new()
-			seg.position = Vector2(96 + float(k) * 48.0, y + 6)
-			seg.size = Vector2(40, 20)
+			seg.position = Vector2(96 + float(k) * 48.0, y + 5)
+			seg.size = Vector2(40, 18)
 			seg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			dp.add_child(seg)
 			segs.append(seg)
-		var gl := _label(dp, "A", Vector2(344, y), Vector2(60, 32), 27, COL_TEXT, HORIZONTAL_ALIGNMENT_RIGHT, VERTICAL_ALIGNMENT_CENTER, Color(0, 0, 0), 0, Color(0, 0, 0, 0), 0, 1)
+		var gl := _label(dp, "A", Vector2(344, y), Vector2(60, 28), 24, COL_TEXT, HORIZONTAL_ALIGNMENT_RIGHT, VERTICAL_ALIGNMENT_CENTER, Color(0, 0, 0), 0, Color(0, 0, 0, 0), 0, 0, 1)
 		_sel_stat_rows.append({"segs": segs, "grade": gl})
+	# ult info: below the stat rows, 2–3 wrapped lines (longest = echo), fully inside the panel
+	_sel_ult = _label(dp, "", Vector2(16, 366), Vector2(404, 74), 12, COL_GOLD, HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_TOP)
+	_sel_ult.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_sel_ult.add_theme_constant_override("line_spacing", 1)
 	_sel_hint = _label(s, "实时 3D 预览 · 选中的角色会保存并在标题页与对局中出现", Vector2(470, 476), Vector2(520, 24), 14, Color(0.86, 0.90, 1.0), HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER, Color(0.02, 0.03, 0.1), 5)
 	# 6 hero cards
 	var cw: float = 192.0
@@ -596,6 +1429,13 @@ func set_select_hero(index: int, hero: Dictionary) -> void:
 	_sel_trait.text = str(hero.get("trait", ""))
 	_sel_mods.text = _mods_summary(hero)
 	_sel_badge.text = "所选角色" if hid == main.hero_id else ""
+	if _sel_ult != null:
+		var un: String = Cfg.hero_ult_name(hero)
+		var ud: String = Cfg.hero_ult_desc(hero)
+		var udur: float = Cfg.hero_ult_dur(hero)
+		var dur_txt: String = ("%.0fs" % udur) if udur > 0.0 else "瞬发"
+		_sel_ult.text = "大招 · %s（%s）：\n%s" % [un, dur_txt, ud]
+		_sel_ult.add_theme_color_override("font_color", hc.lightened(0.35))
 	var bars: Dictionary = hero.get("bars", {})
 	var grades: Dictionary = hero.get("grades", {})
 	for i in Cfg.STAT_KEYS.size():
@@ -727,23 +1567,108 @@ func _build_hud() -> void:
 	_crosshair.draw.connect(_draw_crosshair)
 	h.add_child(_crosshair)
 	# bottom-right control hint
-	_hud_tip = _label(h, "左键 开火 · R 换弹 · Esc 暂停", Vector2(940, 692), Vector2(324, 22), 14, Color(0.82, 0.88, 1.0, 0.9), HORIZONTAL_ALIGNMENT_RIGHT, VERTICAL_ALIGNMENT_CENTER, Color(0.02, 0.03, 0.1), 4)
+	_hud_tip = _label(h, "左键 开火 · F / 右键 大招 · R 换弹 · Esc 暂停", Vector2(676, 690), Vector2(420, 22), 13, Color(0.82, 0.88, 1.0, 0.9), HORIZONTAL_ALIGNMENT_RIGHT, VERTICAL_ALIGNMENT_CENTER, Color(0.02, 0.03, 0.1), 4)
+	# ---- v2: ult energy card (bottom-left, above the hero mini card)
+	_hud_ult_panel = _panel(h, Rect2(16, 548, 252, 76), _style(Color(0.04, 0.045, 0.11, 0.86), Color(0.45, 0.55, 0.95, 0.55), 1, 14, Color(0, 0, 0, 0.35), 6), "UltCard")
+	_hud_ult_title = _label(_hud_ult_panel, "大招 · 全知检索", Vector2(12, 6), Vector2(228, 22), 15, COL_GOLD, HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_CENTER)
+	_hud_ult_hint = _label(_hud_ult_panel, "能量 0%", Vector2(12, 28), Vector2(228, 18), 12, COL_DIM, HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_CENTER)
+	_hud_ult_bar = ProgressBar.new()
+	_hud_ult_bar.position = Vector2(12, 50)
+	_hud_ult_bar.size = Vector2(228, 12)
+	_hud_ult_bar.show_percentage = false
+	_hud_ult_bar.max_value = 100.0
+	_hud_ult_bar.value = 0.0
+	var ub_bg := StyleBoxFlat.new()
+	ub_bg.bg_color = Color(0.10, 0.13, 0.22, 0.9)
+	ub_bg.set_corner_radius_all(6)
+	_hud_ult_bar.add_theme_stylebox_override("background", ub_bg)
+	_hud_ult_fill = StyleBoxFlat.new()
+	_hud_ult_fill.bg_color = COL_GOLD
+	_hud_ult_fill.set_corner_radius_all(6)
+	_hud_ult_bar.add_theme_stylebox_override("fill", _hud_ult_fill)
+	_hud_ult_panel.add_child(_hud_ult_bar)
+	_hud_ult_time = _label(_hud_ult_panel, "", Vector2(158, 6), Vector2(82, 18), 12, Color(0.9, 0.95, 1.0), HORIZONTAL_ALIGNMENT_RIGHT, VERTICAL_ALIGNMENT_CENTER, Color(0, 0, 0), 0, Color(0, 0, 0, 0), 0, 1)
+	# ---- v2: ult status filter overlay (behind HUD? inside hud, drawn under crosshair)
+	_filter_overlay = ColorRect.new()
+	_filter_overlay.name = "UltFilter"
+	_filter_overlay.position = Vector2.ZERO
+	_filter_overlay.size = Vector2(W, H)
+	_filter_overlay.color = Color(0, 0, 0, 0)
+	_filter_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_root.add_child(_filter_overlay)
+	hud_root.move_child(_filter_overlay, 0)
+	_filter_shader_rect = ColorRect.new()
+	_filter_shader_rect.name = "UltFilterShader"
+	_filter_shader_rect.position = Vector2.ZERO
+	_filter_shader_rect.size = Vector2(W, H)
+	_filter_shader_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_filter_shader_rect.visible = false
+	var fsh: Shader = load("res://shaders/ult_filter.gdshader")
+	if fsh != null:
+		_filter_mat = ShaderMaterial.new()
+		_filter_mat.shader = fsh
+		_filter_shader_rect.material = _filter_mat
+	hud_root.add_child(_filter_shader_rect)
+	hud_root.move_child(_filter_shader_rect, 1)
+	# ---- v2: hurt crack overlay (red vignette + cracks) / shield break ring
+	_hurt_flash = ColorRect.new()
+	_hurt_flash.name = "HurtFlash"
+	_hurt_flash.position = Vector2.ZERO
+	_hurt_flash.size = Vector2(W, H)
+	_hurt_flash.color = Color(1.0, 0.1, 0.08, 0.0)
+	_hurt_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_root.add_child(_hurt_flash)
+	_hurt_vignette = TextureRect.new()
+	_hurt_vignette.name = "HurtVignette"
+	_hurt_vignette.position = Vector2.ZERO
+	_hurt_vignette.size = Vector2(W, H)
+	_hurt_vignette.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_hurt_vignette.stretch_mode = TextureRect.STRETCH_SCALE
+	_hurt_vignette.texture = _make_vignette_tex()
+	_hurt_vignette.modulate = Color(1.0, 0.15, 0.10, 0.0)
+	_hurt_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_root.add_child(_hurt_vignette)
+	hud_root.move_child(_hurt_vignette, 2)
+	hud_root.move_child(_hurt_flash, 2)
 
 
 func _draw_crosshair() -> void:
-	var c := Vector2(W * 0.5, H * 0.5)
+	var c: Vector2 = Vector2(W * 0.5, H * 0.5)
 	var g: float = _crosshair_gap
-	var col := Color(0.55, 0.96, 1.0, 0.95)
 	var dark := Color(0.02, 0.05, 0.12, 0.85)
-	# outer ring (dark halo + cyan)
+	var col := Color(0.55, 0.96, 1.0, 0.95)
+	if _crosshair_hover:
+		col = Color(1.0, 0.92, 0.45, 1.0)
+	# v2: shield break ring (blue expanding ring + shards) on shield absorb
+	if _shield_fx_t > 0.0:
+		var su: float = 1.0 - _shield_fx_t / 0.45
+		var sr: float = 60.0 + 150.0 * su
+		_crosshair.draw_arc(c, sr, 0.0, TAU, 48, Color(0.35, 0.85, 1.0, (1.0 - su) * 0.9), 5.0, true)
+		_crosshair.draw_arc(c, sr * 0.72, 0.0, TAU, 48, Color(0.85, 0.97, 1.0, (1.0 - su) * 0.6), 2.5, true)
+		for k in 10:
+			var a: float = TAU * float(k) / 10.0 + su * 1.4
+			var p0: Vector2 = c + Vector2(cos(a), sin(a)) * (sr * 0.82)
+			var p1: Vector2 = c + Vector2(cos(a), sin(a)) * (sr * 0.92)
+			_crosshair.draw_line(p0, p1, Color(0.55, 0.92, 1.0, (1.0 - su) * 0.95), 4.0, true)
+	# outer ring (dark halo + cyan/gold on hover)
 	_crosshair.draw_arc(c, 15.0 + g, 0.0, TAU, 40, dark, 4.0, true)
 	_crosshair.draw_arc(c, 15.0 + g, 0.0, TAU, 40, col, 2.0, true)
 	# four ticks
 	for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
-		var a: Vector2 = c + d * (21.0 + g)
-		var b: Vector2 = c + d * (31.0 + g)
-		_crosshair.draw_line(a, b, dark, 5.0, true)
-		_crosshair.draw_line(a, b, col, 2.4, true)
+		var a2: Vector2 = c + d * (21.0 + g)
+		var b2: Vector2 = c + d * (31.0 + g)
+		_crosshair.draw_line(a2, b2, dark, 5.0, true)
+		_crosshair.draw_line(a2, b2, col, 2.4, true)
+	# hover: target brackets
+	if _crosshair_hover:
+		var br: float = 22.0
+		var bl: float = 10.0
+		var bcol: Color = Color(1.0, 0.88, 0.36, 0.95)
+		for sx2 in [-1.0, 1.0]:
+			for sy2 in [-1.0, 1.0]:
+				var corner: Vector2 = c + Vector2(float(sx2) * br, float(sy2) * br)
+				_crosshair.draw_line(corner, corner + Vector2(-float(sx2) * bl, 0), bcol, 3.0, true)
+				_crosshair.draw_line(corner, corner + Vector2(0, -float(sy2) * bl), bcol, 3.0, true)
 	# center dot
 	_crosshair.draw_circle(c, 3.6, dark)
 	_crosshair.draw_circle(c, 2.2, Color(1.0, 0.95, 0.8, 1.0))
@@ -804,8 +1729,9 @@ func refresh_hud(g) -> void:
 		var filled2: bool = i < g.shield
 		p2.add_theme_stylebox_override("panel", _pip_style(Color(0.30, 0.90, 1.0), filled2))
 	# ammo
-	_hud_ammo_lbl.text = "%d/%d" % [g.mag, g.mag_max]
-	_hud_ammo_lbl.add_theme_color_override("font_color", COL_RED if (g.mag <= 1 and g.reload_t <= 0.0) else (COL_ORANGE if g.reload_t > 0.0 else Color(0.96, 0.98, 1.0)))
+	var free_fire: bool = str(g.ult_active_id) == "volt" and float(g.ult_time_left) > 0.0
+	_hud_ammo_lbl.text = ("∞/%d" % g.mag_max) if free_fire else ("%d/%d" % [g.mag, g.mag_max])
+	_hud_ammo_lbl.add_theme_color_override("font_color", COL_GOLD if free_fire else (COL_RED if (g.mag <= 1 and g.reload_t <= 0.0) else (COL_ORANGE if g.reload_t > 0.0 else Color(0.96, 0.98, 1.0))))
 	_ensure_pips(_hud_ammo_pips, g.mag_max, 13, 16)
 	(_hud_ammo_pips.get_parent() as Control).size.x = 148
 	for i in _hud_ammo_pips.get_child_count():
@@ -824,6 +1750,7 @@ func refresh_hud(g) -> void:
 		_hud_reload_bar.visible = false
 	# difficulty label
 	_hud_diff_lbl.text = "%s %s · %d 词" % [str(g.difficulty.get("cn", "")), str(g.difficulty.get("en", "")), Cfg.round_word_count(g.difficulty)]
+	_set_ult_hud(g)
 
 
 func _sentence_bbcode(q: Dictionary, revealed: bool) -> String:
@@ -878,7 +1805,7 @@ func set_feedback(g, outcome: String) -> void:
 		_hud_banner.text = "被击中了…"
 		_hud_banner.add_theme_color_override("font_color", COL_RED)
 		_hud_quote_panel.add_theme_stylebox_override("panel", _style(Color(0.09, 0.025, 0.035, 0.92), Color(1.0, 0.38, 0.40, 0.95), 3, 20, Color(1.0, 0.2, 0.25, 0.35), 18))
-	_hud_banner_sub.text = "正确答案：%s   ·   按 Enter / 点击 跳过" % str(q.get("answer", ""))
+	_hud_banner_sub.text = "正确答案：%s   ·   按 Enter / 空格 跳过（左键不跳过）" % str(q.get("answer", ""))
 	_crosshair_gap = 6.0
 
 
@@ -937,7 +1864,7 @@ func show_pause(on: bool) -> void:
 
 func refresh_pause(g) -> void:
 	_pause_hero_lbl.text = "%s %s · %s 难度" % [str(g.hero.get("cn", "")), str(g.hero.get("en", "")), str(g.difficulty.get("cn", ""))]
-	_pause_stats.text = "第 %d / %d 回合 · 得分 %d · 连击 ×%d\nHP %d/%d · 弹匣 %d/%d" % [mini(g.round_index + 1, Cfg.TOTAL_ROUNDS), Cfg.TOTAL_ROUNDS, g.score, g.combo, g.hp, g.hp_max, g.mag, g.mag_max]
+	_pause_stats.text = "第 %d / %d 回合 · 得分 %d · 连击 ×%d\nHP %d/%d · 弹匣 %d/%d · 大招能量 %d%%" % [mini(g.round_index + 1, Cfg.TOTAL_ROUNDS), Cfg.TOTAL_ROUNDS, g.score, g.combo, g.hp, g.hp_max, g.mag, g.mag_max, g.ult_energy]
 
 
 # ================================================================ RESULT
@@ -1041,19 +1968,38 @@ func show_result(g) -> void:
 		var border: Color = (Color(0.35, 0.95, 0.6, 0.7) if outcome == "perfect" else (Color(0.35, 0.75, 1.0, 0.65) if outcome == "success" else Color(1.0, 0.4, 0.42, 0.75)))
 		row.add_theme_stylebox_override("panel", _style(Color(0.06, 0.08, 0.155, 0.92) if ok else Color(0.12, 0.05, 0.07, 0.92), border, 1, 12, Color(0, 0, 0, 0.25), 4))
 		_res_review_box.add_child(row)
-		var mark := _label(row, "✓" if ok else "✗", Vector2(10, 8), Vector2(34, 36), 28, COL_GREEN if ok else COL_RED, HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER, Color(0, 0, 0), 0, Color(0, 0, 0, 0), 0, 0)
+		var mark := _label(row, "✓" if ok else "✗", Vector2(10, 4), Vector2(30, 30), 24, COL_GREEN if ok else COL_RED, HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER, Color(0, 0, 0), 0, Color(0, 0, 0, 0), 0, 0)
 		var pts_txt: String = ("PERFECT +%d" % int(h.get("points", 0))) if outcome == "perfect" else (("+%d" % int(h.get("points", 0))) if outcome == "success" else ("%d" % int(h.get("points", -100))))
 		var pts_col: Color = COL_GOLD if outcome == "perfect" else (COL_GREEN if outcome == "success" else COL_RED)
-		_label(row, pts_txt, Vector2(436, 8), Vector2(140, 24), 14, pts_col, HORIZONTAL_ALIGNMENT_RIGHT, VERTICAL_ALIGNMENT_CENTER, Color(0, 0, 0), 0, Color(0, 0, 0, 0), 0, 1)
+		_label(row, pts_txt, Vector2(430, 8), Vector2(150, 24), 14, pts_col, HORIZONTAL_ALIGNMENT_RIGHT, VERTICAL_ALIGNMENT_CENTER, Color(0, 0, 0), 0, Color(0, 0, 0, 0), 0, 1)
+		# v2: small 16:9 still thumbnail on the left for solved rows
+		var row_thumb := TextureRect.new()
+		row_thumb.position = Vector2(44, 8)
+		row_thumb.size = Vector2(88, 50)
+		row_thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		row_thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		row_thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(row_thumb)
+		var row_thumb_ph := _label(row, "剧照\n缺失" if ok else "—", Vector2(44, 8), Vector2(88, 50), 11, Color(0.55, 0.62, 0.8), HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER)
+		if ok:
+			var rtex: Texture2D = _still_tex_for(str(q.get("id", "")))
+			if rtex != null:
+				row_thumb.texture = rtex
+				row_thumb_ph.visible = false
+		else:
+			row_thumb.visible = false
 		var men2: String = str(q.get("movie_en", ""))
-		if men2.length() > 30:
-			men2 = men2.substr(0, 29) + "…"
-		var mv := _label(row, "《%s》 %s · %d" % [str(q.get("movie_cn", "")), men2, int(q.get("year", 0))], Vector2(48, 8), Vector2(390, 24), 13, Color(0.72, 0.80, 0.96))
+		if men2.length() > 26:
+			men2 = men2.substr(0, 25) + "…"
+		var mv := _label(row, "《%s》 %s · %d" % [str(q.get("movie_cn", "")), men2, int(q.get("year", 0))], Vector2(140, 9), Vector2(286, 24), 12, Color(0.72, 0.80, 0.96))
 		mv.clip_text = true
-		var rtl := _rtl(row, Rect2(46, 32, 530, 36), 19, true, false)
+		var rtl := _rtl(row, Rect2(138, 32, 440, 36), 18, true, false)
 		rtl.fit_content = true
+		rtl.add_theme_font_size_override("normal_font_size", 18)
+		rtl.add_theme_font_size_override("bold_font_size", 18)
 		rtl.text = _sentence_bbcode(q, true)
-		var tr := _label(row, "%s  —  %s" % [str(q.get("translation", "")), str(q.get("answer", ""))], Vector2(46, 68), Vector2(530, 22), 14, Color(0.85, 0.90, 1.0))
+		var tr := _label(row, "%s  —  %s" % [str(q.get("translation", "")), str(q.get("answer", ""))], Vector2(44, 68), Vector2(534, 22), 14, Color(0.85, 0.90, 1.0))
+		tr.clip_text = true
 		# force rows to a stable height
 		row.custom_minimum_size = Vector2(586, 96)
 		row.size = Vector2(586, 96)
@@ -1092,10 +2038,24 @@ func _build_collection() -> void:
 		var mv := _label(card, "", Vector2(12, 5), Vector2(206, 20), 12, Color(0.78, 0.86, 1.0), HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_CENTER)
 		mv.clip_text = true
 		var badge := _label(card, "", Vector2(214, 5), Vector2(74, 20), 12, COL_GREEN, HORIZONTAL_ALIGNMENT_RIGHT, VERTICAL_ALIGNMENT_CENTER, Color(0, 0, 0), 0, Color(0, 0, 0, 0), 0, 0)
+		# v2: 16:9 still thumbnail (learned cards only)
+		var thumb_bg := Panel.new()
+		thumb_bg.position = Vector2(12, 62)
+		thumb_bg.size = Vector2(96, 54)
+		thumb_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(thumb_bg)
+		var thumb := TextureRect.new()
+		thumb.position = Vector2(0, 0)
+		thumb.size = Vector2(96, 54)
+		thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		thumb_bg.add_child(thumb)
+		var thumb_ph := _label(thumb_bg, "无剧照", Vector2(0, 0), Vector2(96, 54), 12, Color(0.6, 0.66, 0.82), HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER)
 		var rtl := _rtl(card, Rect2(12, 26, 272, 76), 16, true, false)
 		rtl.fit_content = false
 		var tr := _label(card, "", Vector2(12, 104), Vector2(272, 48), 14, Color(0.86, 0.90, 1.0), HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_TOP, Color(0, 0, 0), 0, Color(0, 0, 0, 0), 0, 0, true)
-		_col_cards.append({"card": card, "movie": mv, "badge": badge, "rtl": rtl, "tr": tr})
+		_col_cards.append({"card": card, "movie": mv, "badge": badge, "rtl": rtl, "tr": tr, "thumb_bg": thumb_bg, "thumb": thumb, "thumb_ph": thumb_ph})
 	# pager
 	_col_prev_btn = _button(c, "◀ 上一页  (A / ←)", Rect2(390, 604, 190, 44), false, 18, Color(0.7, 0.8, 1.0))
 	_col_prev_btn.pressed.connect(func(): collection_page_requested.emit(-1))
@@ -1139,6 +2099,9 @@ func refresh_collection(quotes: Array, learned: Array, page: int, filter_learned
 		var badge: Label = slot["badge"]
 		var rtl: RichTextLabel = slot["rtl"]
 		var tr: Label = slot["tr"]
+		var thumb_bg: Panel = slot["thumb_bg"]
+		var thumb: TextureRect = slot["thumb"]
+		var thumb_ph: Label = slot["thumb_ph"]
 		if lrn:
 			badge.text = "✓ 已学会"
 			badge.add_theme_color_override("font_color", COL_GREEN)
@@ -1146,17 +2109,41 @@ func refresh_collection(quotes: Array, learned: Array, page: int, filter_learned
 			rtl.text = _sentence_bbcode(q, true)
 			tr.text = str(q.get("translation", ""))
 			tr.add_theme_color_override("font_color", Color(0.90, 0.94, 1.0))
+			# v2: still thumbnail under the sentence (missing → text placeholder, never a blank box)
+			var tex: Texture2D = _still_tex_for(str(q["id"]))
+			thumb_bg.visible = true
+			thumb.visible = tex != null
+			thumb.texture = tex
+			thumb_ph.visible = tex == null
+			thumb_bg.add_theme_stylebox_override("panel", _style(Color(0.03, 0.05, 0.10, 0.95), Color(0.32, 0.80, 0.66, 0.7), 1, 8, Color(0, 0, 0, 0.3), 4))
+			rtl.position = Vector2(116, 26)
+			rtl.size = Vector2(168, 76)
+			rtl.add_theme_font_size_override("normal_font_size", 13)
+			rtl.add_theme_font_size_override("bold_font_size", 13)
+			tr.position = Vector2(116, 104)
+			tr.size = Vector2(168, 48)
+			rtl.text = _sentence_bbcode(q, true)
 		else:
 			badge.text = "未解锁 Lv.%d" % lv
 			badge.add_theme_color_override("font_color", lv_col)
 			card.add_theme_stylebox_override("panel", _style(Color(0.045, 0.055, 0.11, 0.92), Color(0.30, 0.40, 0.68, 0.55), 1, 14, Color(0, 0, 0, 0.25), 4))
-			# unrevealed: keep the blank visible, hide the answer + translation
+			# unrevealed: keep the blank visible, hide the answer + translation + NO still image
 			var parts: PackedStringArray = str(q["line"]).split("___")
 			var before: String = parts[0] if parts.size() > 0 else str(q["line"])
 			var after: String = parts[1] if parts.size() > 1 else ""
+			rtl.position = Vector2(12, 26)
+			rtl.size = Vector2(272, 76)
+			rtl.add_theme_font_size_override("normal_font_size", 16)
+			rtl.add_theme_font_size_override("bold_font_size", 16)
+			tr.position = Vector2(12, 104)
+			tr.size = Vector2(272, 48)
 			rtl.text = "[color=#b8c4dc]%s[bgcolor=#1c2a48][color=#7fb6ff]  ???  [/color][/bgcolor]%s[/color]" % [_esc(before), _esc(after)]
 			tr.text = "（答对这句台词后解锁答案与翻译）"
 			tr.add_theme_color_override("font_color", Color(0.55, 0.62, 0.8))
+			thumb_bg.visible = false
+			thumb.texture = null
+			thumb.visible = false
+			thumb_ph.visible = false
 	_col_page_lbl.text = "%d / %d" % [page + 1, maxi(1, page_count)]
 	_col_prev_btn.disabled = page <= 0
 	_col_next_btn.disabled = page >= page_count - 1
@@ -1170,7 +2157,8 @@ func _build_subtitle() -> void:
 	_sub_panel = _panel(root, Rect2(282, 662, 772, 46), _style(Color(0.03, 0.04, 0.10, 0.92), Color(0.5, 0.78, 1.0, 0.7), 1, 14, Color(0, 0, 0, 0.45), 8), "Subtitle")
 	_sub_panel.visible = false
 	_sub_speaker = _label(_sub_panel, "诺瓦 NOVA", Vector2(14, 0), Vector2(120, 46), 16, COL_CYAN, HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_CENTER, Color(0, 0, 0), 0, Color(0, 0, 0, 0), 0, 0)
-	_sub_line = _label(_sub_panel, "", Vector2(128, 0), Vector2(632, 46), 19, COL_TEXT, HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_CENTER, Color(0.02, 0.03, 0.1), 4)
+	_sub_line = _label(_sub_panel, "", Vector2(126, 0), Vector2(636, 46), 19, COL_TEXT, HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_CENTER, Color(0.02, 0.03, 0.1), 4)
+	_sub_line.clip_text = true
 	_sub_line.clip_text = false
 
 
@@ -1180,6 +2168,13 @@ func show_subtitle(cn: String, en: String, line: String, accent: Color, dur: flo
 	_sub_speaker.text = last_subtitle_speaker
 	_sub_speaker.add_theme_color_override("font_color", accent.lightened(0.25))
 	_sub_line.text = line
+	# v2: while the cinema-still moment is on screen the still carries the English line + translation,
+	# so the bottom subtitle strip stays hidden (no doubled captions); last_subtitle_text still updates.
+	if is_still_active():
+		_sub_panel.visible = false
+		subtitle_t = 0.0
+		_title_glow.modulate.a = 1.0
+		return
 	_sub_panel.visible = true
 	_sub_panel.modulate.a = 1.0
 	subtitle_t = maxf(1.4, dur + 0.4)
@@ -1211,6 +2206,32 @@ func clear_transient() -> void:
 	subtitle_t = 0.0
 	if _sub_panel != null:
 		_sub_panel.visible = false
+	hide_still()
+	set_ult_cutin("", 0.0)
+	set_ult_filter("", false)
+	clear_floaters()
+	_hitmarker_t = 0.0
+	_hitmarker_kind = ""
+	_hurt_t = 0.0
+	_shield_fx_t = 0.0
+	_combo_break_t = 0.0
+	_combo_pop_t = 0.0
+	_ult_ready_flash_t = 0.0
+	if _hud_ult_panel != null:
+		_hud_ult_panel.modulate.a = 1.0
+	if _hud_combo_lbl != null:
+		_hud_combo_lbl.position.x = 0.0
+		_hud_combo_lbl.scale = Vector2.ONE
+	if _hurt_flash != null:
+		_hurt_flash.color = Color(1.0, 0.1, 0.08, 0.0)
+		_hurt_flash.position = Vector2.ZERO
+	if _hurt_vignette != null:
+		_hurt_vignette.modulate = Color(1.0, 0.15, 0.10, 0.0)
+		_hurt_vignette.position = Vector2.ZERO
+	if _crosshair != null:
+		_crosshair.queue_redraw()
+	if _top_marker != null:
+		_top_marker.queue_redraw()
 
 
 func show_screen(name: String) -> void:
@@ -1254,3 +2275,4 @@ func tick(dt: float) -> void:
 		# (drawn by _draw_crosshair via _crosshair_gap)
 	if select_root != null and select_root.visible:
 		_sel_hint.modulate.a = 0.7 + 0.3 * sin(_title_t * 2.5)
+	_tick_v2(dt)

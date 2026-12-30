@@ -1,13 +1,15 @@
 extends RefCounted
-# Headful screenshot driver:
+# Headful screenshot driver (v2):
 #   Godot --path . --rendering-driver vulkan --audio-driver Dummy --resolution 1280x720 -- --shots
 # Poses the live scene at each required stage and saves 1280x720 PNGs into res://shots/.
-# Optional `--shot-only=N` captures a single shot (1..12) for quick iteration.
+# Optional `--shot-only=N` captures a single shot (1..22) for quick iteration.
 
 const Cfg = preload("res://scripts/game_config.gd")
 const Quotes = preload("res://scripts/quotes_data.gd")
 const ST_PLAY := 1
 const ST_RESULT := 3
+
+const WANT := 22
 
 
 static func run(g) -> void:
@@ -40,19 +42,18 @@ static func run(g) -> void:
 	g.learned = []
 	g.save_progress()
 	var ok_count: int = 0
-	var want: int = 12
 
+	# ------------------------------------------------------------ 01..12 (v1 shots, updated content)
 	# 01 — title (nova, normal)
 	if only < 0 or only == 1:
 		g.debug_set_hero("nova", false)
 		g.debug_set_difficulty("normal", false)
 		g._enter_title(true)
 		g.title_time = 1.25
-		_step_visual(g, 0.6)
-		if await _capture(g, out_dir.path_join("01_title.png"), 2, t0):
-			ok_count += 1
+		_step_visual(g, 0.6, false)
+		ok_count += await _cap(g, out_dir.path_join("01_title.png"), 2, t0)
 
-	# 02 — character select with mira previewed live, select voice subtitle
+	# 02 — character select with mira previewed live, select voice subtitle + ult info
 	if only < 0 or only == 2:
 		g.debug_set_hero("nova", false)
 		g.debug_set_difficulty("normal", false)
@@ -60,11 +61,10 @@ static func run(g) -> void:
 		g.enter_select()
 		g.select_step(1)
 		g.title_time = 0.9
-		_step_visual(g, 0.5)
-		if await _capture(g, out_dir.path_join("02_select.png"), 2, t0):
-			ok_count += 1
+		_step_visual(g, 0.5, false)
+		ok_count += await _cap(g, out_dir.path_join("02_select.png"), 2, t0)
 
-	# 03 — INTRO: sentence with blank on top, muse on the left, word gate ahead with words emerging
+	# 03 — INTRO: sentence with blank on top, first-person gun, word gate ahead
 	if only < 0 or only == 3:
 		_reset_pose(g, "nova", "normal")
 		g.start_run(20261229)
@@ -72,15 +72,14 @@ static func run(g) -> void:
 		_force_quote(g, "star_wars_force")
 		g.phase_t = 0.5
 		_pose_words(g, [-14.0, -19.0, -12.5, -16.5])
-		_step_visual(g, 0.35)
 		g.ui.tick(0.2)
 		g.ui.hide_subtitle()
 		g.tts_quiet_pose()
 		g.ui.refresh_hud(g)
-		if await _capture(g, out_dir.path_join("03_play_intro.png"), 2, t0):
-			ok_count += 1
+		_step_visual(g, 0.35, true)
+		ok_count += await _cap(g, out_dir.path_join("03_play_intro.png"), 2, t0)
 
-	# 04 — FLYING: words approaching, crosshair, ammo / combo / HP HUD
+	# 04 — FLYING: words approaching, crosshair hovering an answer word, HUD, first-person gun
 	if only < 0 or only == 4:
 		_reset_pose(g, "nova", "normal")
 		g.start_run(20261229)
@@ -94,6 +93,7 @@ static func run(g) -> void:
 		g.shots_fired = 3
 		g.shots_hit = 2
 		g.hp = 5
+		g.ult_energy = 50
 		_pose_words(g, [-11.5, -16.5, -7.6, -14.0])
 		var ans: Dictionary = g.debug_find_answer_word()
 		g.debug_aim_at_word(ans, true)
@@ -103,13 +103,16 @@ static func run(g) -> void:
 		g.cam_pitch = g.aim_pitch
 		g.ui.refresh_hud(g)
 		g.ui.set_round_phase(g)
-		_step_visual(g, 0.3)
+		g._update_hover()
+		g.ui.tick(0.2)
 		g.ui.hide_subtitle()
 		g.tts_quiet_pose()
-		if await _capture(g, out_dir.path_join("04_play_flying.png"), 2, t0):
-			ok_count += 1
+		_step_visual(g, 0.3, true)
+		g._update_hover()
+		ok_count += await _cap(g, out_dir.path_join("04_play_flying.png"), 2, t0)
 
-	# 05 — PERFECT hit: answer filled in, translation shown, burst particles
+	# 05 — PERFECT hit: POV impact-frame (hitmarker X, floating +score, shatter fragments, tracer, muzzle flash).
+	# (The cinema still moment is shot 14; hide the still here so the gameplay impact frame stays readable.)
 	if only < 0 or only == 5:
 		_reset_pose(g, "nova", "normal")
 		g.start_run(20261229)
@@ -122,18 +125,25 @@ static func run(g) -> void:
 		g.mag = 5
 		g.shots_fired = 2
 		g.shots_hit = 2
+		g.ult_energy = 75
 		_pose_words(g, [-11.0, -16.0, -14.0, -19.0])
 		var ans2: Dictionary = g.debug_find_answer_word()
 		g.debug_aim_at_word(ans2, true)
 		g.cam_yaw = g.aim_yaw
 		g.cam_pitch = g.aim_pitch
 		g.fire_shot()
-		g.shots_fired_fx = 0.06
-		for i in 7:
+		g.hitstop_t = 0.0
+		# advance a few logic frames into RESOLVED so the hit feedback (X marker, floaters, fragments) has settled
+		for i in 4:
 			g.advance(1.0 / 60.0)
-		g.refresh_visuals(0.0, false)
-		if await _capture(g, out_dir.path_join("05_play_perfect_hit.png"), 2, t0):
-			ok_count += 1
+		g.ui.tick_still(0.0)
+		# cinema moment off for this frame: keep the POV gun + hit feedback visible
+		g._clear_still()
+		g.state = g.GameState.PLAY
+		g.fp_rig.visible = true
+		g.fp_rig.update(1.0 / 60.0, g.cam_yaw, g.cam_pitch, {"ult_active": false})
+		g.refresh_visuals(0.0, true, false)
+		ok_count += await _cap(g, out_dir.path_join("05_play_perfect_hit.png"), 2, t0)
 
 	# 06 — wrong word hit: red shatter burst + toast, round continues
 	if only < 0 or only == 6:
@@ -148,6 +158,7 @@ static func run(g) -> void:
 		g.shots_fired = 3
 		g.shots_hit = 2
 		g.wrong_shots = 1
+		g.ult_energy = 25
 		g.tts_quiet_pose()
 		_pose_words(g, [-9.0, -14.5, -12.0, -17.0])
 		var ww: Dictionary = g.debug_find_wrong_word()
@@ -160,14 +171,12 @@ static func run(g) -> void:
 		g.cam_pitch = g.aim_pitch
 		var rw: Dictionary = g.fire_shot()
 		print("SHOT06 kind=%s word=%s" % [str(rw.get("kind", "")), str(rw.get("word", ""))])
-		g.shots_fired_fx = 0.07
-		for i in 6:
+		for i in 5:
 			g.advance(1.0 / 60.0)
 		g.tts_quiet_pose()
-		g.refresh_visuals(0.0, false)
+		g.restore_pose_visuals()
 		g.ui.refresh_hud(g)
-		if await _capture(g, out_dir.path_join("06_play_wrong.png"), 2, t0):
-			ok_count += 1
+		ok_count += await _cap(g, out_dir.path_join("06_play_wrong.png"), 2, t0)
 
 	# 07 — HIT: the answer word reached the danger plane (damage feedback, answer revealed)
 	if only < 0 or only == 7:
@@ -184,6 +193,7 @@ static func run(g) -> void:
 		g.shots_hit = 2
 		g.wrong_shots = 1
 		g.hp = 5
+		g.ult_energy = 50
 		g.tts_quiet_pose()
 		_pose_words(g, [-12.0, -15.0, -18.0, -21.0])
 		var ans3: Dictionary = g.debug_find_answer_word()
@@ -193,12 +203,14 @@ static func run(g) -> void:
 		g.debug_step(1.0 / 60.0)
 		for i in 5:
 			g.advance(1.0 / 60.0)
-		g.hit_flash_t = 0.26
+		g.hit_flash_t = 0.30
+		g.ui._hurt_t = 0.34
+		g.ui._combo_break_t = 0.3
 		g.ui.set_flash(0.58, 0.0)
-		g.refresh_visuals(0.0, false)
+		g.hitstop_t = 0.0
+		g.restore_pose_visuals()
 		g.ui.refresh_hud(g)
-		if await _capture(g, out_dir.path_join("07_play_hit.png"), 2, t0):
-			ok_count += 1
+		ok_count += await _cap(g, out_dir.path_join("07_play_hit.png"), 2, t0)
 
 	# 08 — pause overlay
 	if only < 0 or only == 8:
@@ -210,17 +222,17 @@ static func run(g) -> void:
 		g.score = 540
 		g.combo = 2
 		g.mag = 4
+		g.ult_energy = 75
 		g.tts_quiet_pose()
 		_pose_words(g, [-12.0, -16.0, -9.0, -14.0])
 		g.toggle_pause()
 		g.ui._toast_t = 0.0
 		g.ui._hud_toast.modulate.a = 0.0
-		g.refresh_visuals(0.0, false)
+		g.refresh_visuals(0.0, false, true)
 		g.ui.tick(0.1)
-		if await _capture(g, out_dir.path_join("08_pause.png"), 2, t0):
-			ok_count += 1
+		ok_count += await _cap(g, out_dir.path_join("08_pause.png"), 2, t0)
 
-	# 09 — result screen: review list with ✓ and ✗ rows (7 solved + 1 hit -> A/B grade, new record)
+	# 09 — result screen
 	if only < 0 or only == 9:
 		_reset_pose(g, "nova", "normal")
 		g.best_scores = {"easy": 1150, "normal": 1000, "hard": 0}
@@ -264,17 +276,21 @@ static func run(g) -> void:
 					print("SHOT09 round=%d not correct (%s)" % [i, got])
 			if g.state == ST_PLAY and g.round_phase == g.RoundPhase.RESOLVED:
 				g.skip_feedback()
+			g.hitstop_t = 0.0
 		g.ui.clear_transient()
 		g.ui._hud_toast.modulate.a = 0.0
-		g.refresh_visuals(0.0, false)
+		g.refresh_visuals(0.0, false, true)
 		g.ui.tick(0.2)
 		g.title_time = 0.5
 		g.ui.hide_subtitle()
+		g.muse_rig.visible = true
+		g.muse_rig.position = g.MUSE_POS_TITLE
+		g.muse_rig.set_mode("title")
+		g.muse_rig.visible = false
 		print("SHOT09 state=%d score=%d grade=%s correct=%d perfect=%d hit=%d newrec=%s" % [g.state, g.result_data.get("score", -1), str(g.result_data.get("grade", "?")), int(g.result_data.get("correct", -1)), int(g.result_data.get("perfect", -1)), int(g.result_data.get("hit_rounds", -1)), str(g.result_data.get("new_record", "?"))])
-		if await _capture(g, out_dir.path_join("09_result.png"), 2, t0):
-			ok_count += 1
+		ok_count += await _cap(g, out_dir.path_join("09_result.png"), 2, t0)
 
-	# 10 — collection (台词图鉴) with learned cards + locked ones
+	# 10 — collection (台词图鉴) with learned cards + still thumbnails + locked ones
 	if only < 0 or only == 10:
 		_reset_pose(g, "nova", "normal")
 		g._enter_title(true)
@@ -283,9 +299,8 @@ static func run(g) -> void:
 		g.open_collection()
 		g.title_time = 0.4
 		g.ui.hide_subtitle()
-		_step_visual(g, 0.2)
-		if await _capture(g, out_dir.path_join("10_collection.png"), 2, t0):
-			ok_count += 1
+		_step_visual(g, 0.2, false)
+		ok_count += await _cap(g, out_dir.path_join("10_collection.png"), 2, t0)
 
 	# 11 — hard difficulty: 5 words in flight (volt, 9-round magazine)
 	if only < 0 or only == 11:
@@ -299,6 +314,7 @@ static func run(g) -> void:
 		g.mag = 7
 		g.shots_fired = 2
 		g.shots_hit = 1
+		g.ult_energy = 25
 		_pose_words(g, [-11.5, -15.5, -13.0, -17.5, -20.5])
 		g.ui.clear_transient()
 		g.ui._hud_toast.modulate.a = 0.0
@@ -310,9 +326,8 @@ static func run(g) -> void:
 		g.cam_pitch = g.aim_pitch
 		g.ui.refresh_hud(g)
 		g.tts_quiet_pose()
-		_step_visual(g, 0.3)
-		if await _capture(g, out_dir.path_join("11_play_hard.png"), 2, t0):
-			ok_count += 1
+		_step_visual(g, 0.3, true)
+		ok_count += await _cap(g, out_dir.path_join("11_play_hard.png"), 2, t0)
 
 	# 12 — Echo (shield HUD) playing, words approaching
 	if only < 0 or only == 12:
@@ -326,6 +341,7 @@ static func run(g) -> void:
 		g.mag = 5
 		g.shots_fired = 1
 		g.shots_hit = 1
+		g.ult_energy = 25
 		_pose_words(g, [-10.0, -14.5, -9.2, -12.5])
 		g.ui.clear_transient()
 		g.ui._hud_toast.modulate.a = 0.0
@@ -337,54 +353,329 @@ static func run(g) -> void:
 		g.cam_pitch = g.aim_pitch
 		g.ui.refresh_hud(g)
 		g.tts_quiet_pose()
-		_step_visual(g, 0.3)
-		if await _capture(g, out_dir.path_join("12_play_echo.png"), 2, t0):
-			ok_count += 1
+		_step_visual(g, 0.3, true)
+		ok_count += await _cap(g, out_dir.path_join("12_play_echo.png"), 2, t0)
+
+	# ------------------------------------------------------------ 13..21 (v2 new shots)
+	# 13 — POV fire moment: first-person arms+gun firing, muzzle flash, tracer beam, hit marker + floating +pts
+	if only < 0 or only == 13:
+		_reset_pose(g, "nova", "normal")
+		g.start_run(20261229)
+		g._start_round(0)
+		_force_quote(g, "star_wars_force")
+		g.debug_set_phase(g.RoundPhase.FLYING, 1.0)
+		g.score = 300
+		g.combo = 1
+		g.mag = 5
+		g.ult_energy = 50
+		_pose_words(g, [-11.5, -16.5, -9.5, -14.0])
+		var ans13: Dictionary = g.debug_find_answer_word()
+		g.debug_aim_at_word(ans13, true)
+		g.fire_shot()
+		g.hitstop_t = 0.0
+		g.restore_pose_visuals()
+		for i in 3:
+			g.advance(1.0 / 60.0)
+			g.hitstop_t = 0.0
+		g.tts_quiet_pose()
+		g.ui.hide_still()
+		g.restore_pose_visuals()
+		ok_count += await _cap(g, out_dir.path_join("13_pov_fire.png"), 2, t0)
+
+	# 14 — cinema still moment after a correct hit (Star Wars, 16:9 still + English line + Chinese)
+	if only < 0 or only == 14:
+		_reset_pose(g, "nova", "normal")
+		g.start_run(20261229)
+		g._start_round(0)
+		_force_quote(g, "star_wars_force")
+		g.debug_set_phase(g.RoundPhase.FLYING, 1.0)
+		g.score = 440
+		g.combo = 2
+		g.mag = 5
+		g.ult_energy = 50
+		_pose_words(g, [-11.5, -16.5, -9.5, -14.0])
+		var ans14: Dictionary = g.debug_find_answer_word()
+		g.debug_aim_at_word(ans14, true)
+		g.fire_shot()
+		g.hitstop_t = 0.0
+		for i in 24:
+			g.advance(1.0 / 60.0)
+		g.ui.clear_floaters()
+		g.floater_count = 0
+		g.tts_quiet_pose()
+		g.restore_pose_visuals()
+		g.fp_rig.visible = false
+		g.ui.tick(0.1)
+		ok_count += await _cap(g, out_dir.path_join("14_pov_still_moment.png"), 2, t0)
+
+	# 15 — NOVA ultimate cut-in
+	if only < 0 or only == 15:
+		_reset_pose(g, "nova", "normal")
+		g.start_run(20261229)
+		g._start_round(0)
+		_force_quote(g, "star_wars_force")
+		g.debug_set_phase(g.RoundPhase.FLYING, 1.0)
+		g.score = 880
+		g.combo = 3
+		g.mag = 4
+		g.ult_energy = 100
+		_pose_words(g, [-13.5, -18.0, -11.0, -16.0])
+		g.ui.clear_transient()
+		var cast15: bool = g.use_ult()
+		print("SHOT15 cast=%s active=%s" % [str(cast15), g.ult_active_id])
+		# mid cut-in: let the slide-in settle (~0.35 s)
+		g.ult_cutin_t = g.ult_cutin_dur - 0.36
+		g.ui._ult_cutin_t = g.ui._ult_cutin_dur - 0.36
+		g.restore_pose_visuals()
+		g.ui.tick(0.03)
+		g.restore_pose_visuals()
+		ok_count += await _cap(g, out_dir.path_join("15_pov_ult_cutin.png"), 2, t0)
+
+	# 16 — LUNA ultimate active state (starfield filter + remaining-time bar + slowed words)
+	if only < 0 or only == 16:
+		_reset_pose(g, "luna", "normal")
+		g.start_run(20261229)
+		g._start_round(0)
+		_force_quote(g, "matrix_spoon")
+		g.debug_set_phase(g.RoundPhase.FLYING, 1.0)
+		g.score = 760
+		g.combo = 2
+		g.mag = 5
+		g.ult_energy = 100
+		_pose_words(g, [-13.0, -17.0, -10.0, -15.0])
+		g.ui.clear_transient()
+		g.use_ult()
+		g.ult_cutin_t = 0.0
+		g.ui._ult_cutin_t = 0.0
+		g.ui._ult_cutin_active = false
+		g.ui._ult_root.visible = false
+		g.ult_time_left = 5.4
+		g._clear_fx()
+		g._clear_particles()
+		g.ui.clear_floaters()
+		g.ui.show_subtitle("露娜 LUNA", "LUNA", "星月时停，时间慢下来吧。", Color(0.66, 0.40, 1.0), 4.0)
+		g.ui.set_ult_filter("luna", true, 5.4)
+		g.ui._filter_t = 1.7
+		g.ui.refresh_hud(g)
+		g.restore_pose_visuals()
+		g.ui.tick(0.05)
+		g.ui._filter_t = 1.7
+		g.restore_pose_visuals()
+		ok_count += await _cap(g, out_dir.path_join("16_ult_active_luna.png"), 2, t0)
+
+	# 17 — select screen focused on v2 nova + ult info
+	if only < 0 or only == 17:
+		g.debug_set_hero("nova", false)
+		g.debug_set_difficulty("normal", false)
+		g._enter_title(true)
+		g.enter_select()
+		g.select_hero_at("nova")
+		print("SHOT17 hero=%s select_index=%d cn=%s ult=%s" % [g.hero_id, g.select_index, g.ui._sel_cn.text, g.ui._sel_ult.text.replace("\n", " ")])
+		g.title_time = 0.8
+		_step_visual(g, 0.5, false)
+		ok_count += await _cap(g, out_dir.path_join("17_select_nova_v2.png"), 2, t0)
+
+	# 18 — reload animation in progress (gun dips, mag slides, HUD reload bar + prompt)
+	if only < 0 or only == 18:
+		_reset_pose(g, "nova", "normal")
+		g.start_run(20261229)
+		g._start_round(0)
+		_force_quote(g, "star_wars_force")
+		g.debug_set_phase(g.RoundPhase.FLYING, 1.0)
+		g.score = 180
+		g.mag = 2
+		g.ult_energy = 25
+		_pose_words(g, [-11.0, -15.5, -9.0, -13.5])
+		g.start_reload()
+		for i in 30:
+			g.advance(1.0 / 60.0)
+		g.tts_quiet_pose()
+		# let the FP rig settle at the reload pose (camera snap + reload dip)
+		for k in 12:
+			g.fp_rig.update(1.0 / 60.0, g.cam_yaw, g.cam_pitch, {"ult_active": false})
+		g.ui.hide_still()
+		g.ui.tick(0.05)
+		g.ui.refresh_hud(g)
+		g.ui.refresh_hud(g)
+		ok_count += await _cap(g, out_dir.path_join("18_pov_reload.png"), 2, t0)
+
+	# 19 — POV hit marker + floating +pts (X marker, word fragments flying)
+	if only < 0 or only == 19:
+		_reset_pose(g, "nova", "normal")
+		g.start_run(20261229)
+		g._start_round(0)
+		_force_quote(g, "titanic_world")
+		g.debug_set_phase(g.RoundPhase.FLYING, 1.0)
+		g.score = 350
+		g.combo = 2
+		g.mag = 5
+		g.ult_energy = 50
+		_pose_words(g, [-11.5, -16.5, -9.5, -14.0])
+		var ans19: Dictionary = g.debug_find_answer_word()
+		g.debug_aim_at_word(ans19, true)
+		g.fire_shot()
+		g.hitstop_t = 0.0
+		g.tts_quiet_pose()
+		g.ui.hide_still()
+		g.still_active = false
+		if g.ui._still_root != null:
+			g.ui._still_root.visible = false
+		g.ui._top_marker.queue_redraw()
+		g.ui._float_layer.visible = true
+		g.restore_pose_visuals()
+		g.ui._top_marker.queue_redraw()
+		g.ui._crosshair.queue_redraw()
+		ok_count += await _cap(g, out_dir.path_join("19_pov_hit_marker.png"), 2, t0)
+
+	# 20 — collection with still thumbnails on learned cards
+	if only < 0 or only == 20:
+		_reset_pose(g, "nova", "normal")
+		g._enter_title(true)
+		g.learned = ["star_wars_force", "casablanca_paris", "titanic_world", "matrix_spoon", "godfather_refuse", "gump_chocolates", "wizard_oz_kansas", "terminator_back", "jaws_boat", "frozen_go", "et_home", "top_gun_speed"]
+		g.best_combo = 6
+		g.open_collection()
+		g.title_time = 0.4
+		g.ui.hide_subtitle()
+		_step_visual(g, 0.2, false)
+		ok_count += await _cap(g, out_dir.path_join("20_collection_stills.png"), 2, t0)
+
+	# 21 — player hit: red vignette / crack, hurt shake, HP drop
+	if only < 0 or only == 21:
+		_reset_pose(g, "nova", "normal")
+		g.start_run(20261229)
+		g._start_round(0)
+		_force_quote(g, "jaws_boat")
+		g.debug_set_phase(g.RoundPhase.FLYING, 1.0)
+		g.score = 240
+		g.combo = 2
+		g.mag = 4
+		g.ult_energy = 25
+		g.tts_quiet_pose()
+		_pose_words(g, [-9.0, -13.0, -16.0, -19.0])
+		var ans21: Dictionary = g.debug_find_answer_word()
+		ans21["base_x"] = 0.4
+		ans21["base_y"] = 1.65
+		g.debug_set_word_z(ans21, -0.25)
+		for i in 4:
+			g.advance(1.0 / 60.0)
+		g.hitstop_t = 0.0
+		g.hit_flash_t = 0.30
+		g.cam_shake = 6.0
+		g.ui._hurt_t = 0.30
+		g.ui.set_flash(0.45, 0.0)
+		g.tts_quiet_pose()
+		g.restore_pose_visuals()
+		g.ui.refresh_hud(g)
+		ok_count += await _cap(g, out_dir.path_join("21_pov_hit_impact.png"), 2, t0)
+
+	# 22 — MIRA (new v2 hero) ultimate cut-in with her own cut-in portrait + mint ult filter
+	if only < 0 or only == 22:
+		_reset_pose(g, "mira", "normal")
+		g.start_run(20261229)
+		g._start_round(0)
+		_force_quote(g, "cinderella_makes")
+		g.debug_set_phase(g.RoundPhase.FLYING, 1.0)
+		g.score = 520
+		g.combo = 2
+		g.mag = 2
+		g.ult_energy = 100
+		_pose_words(g, [-13.5, -18.0, -11.0, -16.0])
+		g.ui.clear_transient()
+		var cast22: bool = g.use_ult()
+		print("SHOT22 cast=%s active=%s" % [str(cast22), g.ult_active_id])
+		g.ult_cutin_t = g.ult_cutin_dur - 0.36
+		g.ui._ult_cutin_t = g.ui._ult_cutin_dur - 0.36
+		g.restore_pose_visuals()
+		g.ui.tick(0.03)
+		g.restore_pose_visuals()
+		ok_count += await _cap(g, out_dir.path_join("22_ult_cutin_mira.png"), 2, t0)
 
 	# cleanup shot-session save
-	var da: DirAccess = DirAccess.open("user://")
-	if da != null and da.file_exists("word_shooter_shots_save.cfg"):
-		da.remove("word_shooter_shots_save.cfg")
+	_cleanup(g)
 	var elapsed: int = Time.get_ticks_msec() - t0
-	var want_n: int = want if only < 0 else 1
+	var want_n: int = WANT if only < 0 else 1
 	print("SHOTS SUMMARY: saved=%d/%d elapsed_ms=%d" % [ok_count, want_n, elapsed])
 	print("SHOTS RESULT: %s" % ("PASS" if ok_count == want_n else "FAIL"))
 	g.get_tree().quit(0 if ok_count == want_n else 1)
 
 
+static func _cleanup(g) -> void:
+	g.shots_mode = false
+	g._safe_reset_time()
+	g._clear_ult_state()
+	g._clear_still()
+	g._clear_fx()
+	g._stop_quote_voice()
+	if g.fp_rig != null:
+		g.fp_rig.clear_transient()
+	g.ui.clear_floaters()
+	var da: DirAccess = DirAccess.open("user://")
+	if da != null and da.file_exists("word_shooter_shots_save.cfg"):
+		da.remove("word_shooter_shots_save.cfg")
+
+
 static func _reset_pose(g, hero_id_v: String, diff_id: String) -> void:
-	# Clean slate for a posed play shot: no leftover subtitle/toast/feedback from earlier shots.
+	# Clean slate for a posed play shot: no leftover subtitle/toast/still/ult/fx from earlier shots.
+	g.shots_mode = true
+	g._safe_reset_time()
+	g._clear_ult_state()
+	g._clear_still()
+	g._clear_fx()
+	g.ui.clear_floaters()
+	g.ui.clear_transient()
+	g.ui.set_hitmarker(0.0, "")
+	g.ui._hurt_t = 0.0
+	g.ui._shield_fx_t = 0.0
+	if g.ui._hurt_vignette != null:
+		g.ui._hurt_vignette.modulate = Color(1.0, 0.15, 0.10, 0.0)
+	if g.ui._hurt_flash != null:
+		g.ui._hurt_flash.color = Color(1.0, 0.1, 0.08, 0.0)
 	g.debug_set_hero(hero_id_v, false)
 	g.debug_set_difficulty(diff_id, false)
 	g.ui.hide_subtitle()
 	g.ui._hud_toast.modulate.a = 0.0
 	g.ui._toast_t = 0.0
+	g.ui._hud_banner.text = ""
+	g.ui._hud_banner_sub.text = ""
+	g.ui._combo_break_t = 0.0
+	g.ui._combo_pop_t = 0.0
+	g.ui._ult_ready_flash_t = 0.0
+	g.ui._hud_ult_panel.modulate.a = 1.0
 	g.shots_fired_fx = 0.0
 	g.hit_flash_t = 0.0
 	g.shield_flash_t = 0.0
 	g.cam_kick = 0.0
 	g.cam_shake = 0.0
+	g.fov_pulse = 0.0
 	g.gun_sway = Vector2.ZERO
-	if g.gun_flash != null:
-		g.gun_flash.visible = false
-	if g.gun_muzzle != null:
-		g.gun_muzzle.light_energy = 0.0
+	g.hitstop_t = 0.0
+	g.bullet_t = 0.0
+	g.time_scale_mul = 1.0
+	g.ui.set_flash(0.0, 0.0)
 	if g.gun_trail != null:
 		g.gun_trail.visible = false
-	g.ui.set_flash(0.0, 0.0)
-	g.ui._hud_banner.text = ""
-	g.ui._hud_banner_sub.text = ""
-	g.hit_flash_t = 0.0
-	g.cam_shake = 0.0
-	g.cam_kick = 0.0
-	g.gun_trail.visible = false
-	g.shots_fired_fx = 0.0
+	if g.gun_trail2 != null:
+		g.gun_trail2.visible = false
+	if g.fp_rig != null:
+		g.fp_rig.clear_transient()
+		g.fp_rig.set_hero(g.hero)
+		if g.fp_rig.gun != null:
+			g.fp_rig.gun.position = g.fp_rig.REST_POS
+			g.fp_rig.gun.rotation_degrees = g.fp_rig.REST_ROT_DEG
+		g.fp_rig.visible = true
 
 
-static func _step_visual(g, dt: float) -> void:
-	# Advance only ambient visuals (muse animation, dust, gate) without game logic.
+static func _step_visual(g, dt: float, play: bool) -> void:
+	# Advance only ambient visuals (muse animation, dust, gate, FP rig) without game logic.
 	g.anim_time += dt
-	g.refresh_visuals(dt, true)
+	if play and g.fp_rig != null:
+		g.fp_rig.visible = true
+		g.fp_rig.update(dt, g.cam_yaw, g.cam_pitch, {"ult_active": g.ult_active_id != ""})
+	g.refresh_visuals(dt, true, false)
+	# refresh_visuals with snap re-applies camera; make sure the FP rig is visible during play poses
+	if play and g.fp_rig != null:
+		g.fp_rig.visible = true
+		g.fp_rig.update(dt, g.cam_yaw, g.cam_pitch, {"ult_active": g.ult_active_id != ""})
 
 
 static func _force_quote(g, qid: String) -> void:
@@ -396,6 +687,9 @@ static func _force_quote(g, qid: String) -> void:
 	g.quote = q
 	g._clear_words()
 	g._spawn_words()
+	for w in g.words:
+		w["base_speed"] = float(w["speed"])
+	g._apply_ult_speed()
 	g.ui.set_round_intro(g)
 	g.ui.set_round_phase(g)
 
@@ -406,6 +700,10 @@ static func _pose_words(g, zs: Array) -> void:
 		var z: float = float(zs[i % zs.size()])
 		g.words[i]["z"] = z
 		g._update_word_node(g.words[i], 1.0)
+
+
+static func _cap(g, path: String, frames: int, t0: int) -> int:
+	return 1 if await _capture(g, path, frames, t0) else 0
 
 
 static func _capture(g, path: String, frames: int, t0: int) -> bool:
