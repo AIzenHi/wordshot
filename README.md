@@ -423,7 +423,7 @@ SHOTS RESULT: PASS
 | echo | 声波冲击 | 4 s | 所有飞行词 `z = max(z − 10, SPAWN_Z=-30)`；4 s 内速度 ×0.6；本局 hp +2（≤ hp_max）；+1 护盾（`shield_max` +1，护盾值 +1 不超过上限）。 |
 
 - 速度倍率叠加：`v = (4.2 + 0.45×round) × diff_speed × hero.slow_mul × ult_slow_mul`；`_apply_ult_speed()` 在大招开始/结束时即时重算（`word["speed"] = base_speed × ult_slow_mul`）。大招计时器只在游戏逻辑时间推进（顿帧/暂停不流逝，子弹时间用缩放后的 dt）。
-- 大招演出：全屏 Cut-in `ui/cutins/{id}.png`（无图时回退：头像放大 + 角色色块）从右侧滑入 + 过冲回弹 + 左侧滑出淡出、径向速度线、角色色扫色条、大字技能名 + 台词字幕、专属 `ult_{hero}` 音效（4 个音由音频 worker 产出）+ `ult` 语音（`VOICE_LINES[hero]["ult"]`，Voice 总线；字幕条同显）+ 角色色粒子 + 持续状态滤镜（nova 金锁定框 / luna 星空 / volt 金弹道 / mira 换弹飞快 / blaze 火焰粒子 / echo 声波环）。HUD 左下大招卡显示能量槽 / 满能量 READY / 发动中剩余时间条。
+- 大招演出：全屏 Cut-in `ui/cutins/{id}.png`（无图时回退：头像放大 + 角色色块）从右侧滑入 + 过冲回弹 + 左侧滑出淡出、径向速度线、角色色扫色条、大字技能名 + 台词字幕、专属 `ult_{hero}` 音效（音效由构建机生成）+ `ult` 语音（`VOICE_LINES[hero]["ult"]`，Voice 总线；字幕条同显）+ 角色色粒子 + 持续状态滤镜（nova 金锁定框 / luna 星空 / volt 金弹道 / mira 换弹飞快 / blaze 火焰粒子 / echo 声波环）。HUD 左下大招卡显示能量槽 / 满能量 READY / 发动中剩余时间条。
 - 清理：暂停仅冻结；`restart_run` / `quit_to_title` / `_finish_run` 清空能量、激活态、计时器、cut-in、滤镜、枪光、`time_scale`。
 - 全自动 bot 通关路径**不释放大招**（与 v1 期望一致：nova 1400、blaze 1752）；另有直接调用 `use_ult()` 的单元断言逐人覆盖全部效果。
 
@@ -561,3 +561,63 @@ SHOTS RESULT: PASS
 - 来源与选图理由逐条记录在 `assets/stills/SOURCES.md`（37 行表：quote_id / 电影 / TMDB 页面 / 原图 URL / 一句话选择理由 / 版权声明）；总览图 `reports/m2-stills/contact_sheet.jpg`（不进公开上传）。个别台词以最贴近的经典场景替代并已注明：`star_wars_father`（维达）、`matrix_spoon`（红蓝药丸）、`lion_king_hurt`（云中木法沙）、`lotr_walk`（远征队雪中剪影）、`cinderella_makes`（仙女教母）、`sixth_sense_dead`（楼梯场景）。
 - **版权**：剧照版权归原片方所有，仅本地个人游玩/学习展示使用；**不上传任何公网服务、不再分发**；`assets/stills/` 与 `reports/` 已写入 `.gitignore`，不进入版本库/上传范围。
 - 游戏内用途见 10.6：命中弹出「电影时刻」（16:9 画框 + Ken Burns + 齿孔 + 电影名/年份 + 英文句答案高亮 + 中文翻译），图鉴已学会卡片与结算台词回顾显示缩略图；intro/HUD 不剧透图像。
+
+## 11. M3 续作：AI 跑酷成品模型、六套终极演出与稳定性
+
+### 11.1 模型与身份映射
+
+M3 替换了六名角色的 `assets/heroes/{id}.glb`。身份沿用现有配音与 216 条角色台词，不为迁就模型重新配音；头像、选角舞台、HUD 头像、大招页和 3D 模型因此仍指向同一角色。
+
+| 游戏角色 | AI 跑酷源角色 | 源角色名 | 保留声线 | 交付 GLB | 打包前 → 打包后 |
+|---|---|---|---|---:|---:|
+| nova | chatgpt | ChatGPT | `gw_gpt` | `assets/heroes/nova.glb` | 4,167,444 → 3,842,936 B |
+| mira | gemini | Gemini | `gw_gemini` | `assets/heroes/mira.glb` | 4,247,660 → 3,812,296 B |
+| blaze | deepseek | DeepSeek | `gw_ds` | `assets/heroes/blaze.glb` | 8,989,016 → 4,074,048 B |
+| luna | kimi | Kimi | `gw_kimi` | `assets/heroes/luna.glb` | 4,527,500 → 4,101,684 B |
+| volt | glm | GLM | `gw_glm` | `assets/heroes/volt.glb` | 4,121,344 → 3,758,460 B |
+| echo | claude | Claude | `gw_claude` | `assets/heroes/echo.glb` | 9,130,172 → 4,173,472 B |
+
+六个成品模型原始合计 35,183,136 B；重新打包嵌入贴图后为 **23,762,896 B（22.66 MiB）**。脚本 `tools/art/compress_m3_glb_textures.py` 只改图像 buffer：DeepSeek/Claude 的 2048² 不透明图集改为 JPEG q92（约 0.95 MB/张，glTF 标明 `image/jpeg`），其余四张 2048×1024 RGBA 图集缩为 1536×768 无损 PNG 并保留 alpha。网格、骨骼、节点、accessor 数据逐字节不变；各文件的结构化记录在 `assets/heroes/roster_report_m3.json`。模型原始正面为本地 `+Z`，舞台中保持正缩放和直立；`player_rig.gd` 以 `1.36` 倍匹配旧的 1.50 m 舞台占位高度。源 GLB 的 `COLOR_0` 是辅助数据，通用 glTF 材质会把它乘入底色并把 Echo 的橙色误染为紫色；运行时材质改为只读成品底色图集、关闭顶点色乘色与场景灯染色，保留原有描边/AO 图集与正确角色配色。M3 自测同时用世界空间朝向、上方向和相机位置检查标题/选角，保存六张实机选角截图供目检。
+
+### 11.2 六名角色的 M3 头像与大招 CG
+
+- `tools/art/make_m3_roster_assets.py` 从 AI 跑酷成品正面渲染重新生成 512×512 头像和 **1536×768** 大招页。正面渲染不再包含旧 v2 的程序化角色；大招页以对应角色的颜色绘制舞台背景并放入完整正面角色。
+- `ui/cutins/{id}.png` 六张均为独立文件；`ui/portraits/{id}.png` 六张与 GLB 身份一致。截图 `23`–`28` 覆盖六张大招 CG，`29`–`34` 覆盖六个实机模型。标题/选角正面朝向点积分别为 **0.862 / 0.908**，竖直上方向为 **0.999**。
+- 大招页中间的 1024×500 卡片与底部技能名/台词行完全分离（卡片 y=54..554，技能名 y=558..626，台词 y=646..684），不再让文字压住立绘。镜头进入、过冲、停留与淡出沿用原有时序；无图时仍回退为放大头像 + 角色色块。
+
+### 11.3 大招音效、保护语音与触发时序
+
+六条专属音效仍在 `audio/sfx/ult_{id}.wav`，六条语音仍在 `audio/voice/{id}/ult.wav`，全部 48 kHz 立体声 16-bit、峰值 −1.5 dBFS。
+
+| 角色 | 专属音效 | 语音 | 语音文本 |
+|---|---:|---:|---|
+| nova | 1.450 s | 2.450 s | 全知检索，答案已锁定！ |
+| mira | 1.050 s | 2.610 s | 猫步连闪，护盾展开喵！ |
+| blaze | 1.450 s | 2.690 s | 烈焰爆裂，烧尽杂音！ |
+| luna | 1.550 s | 2.715 s | 星月时停，时间慢下来吧。 |
+| volt | 1.250 s | 2.145 s | 超频速射，火力全开！ |
+| echo | 1.350 s | 2.030 s | 声波冲击，退后！ |
+
+54 条常驻角色事件 WAV 在启动时一次解码，避免第一次发动大招时读取/解码磁盘造成音画错帧。`use_ult()` 同帧调用专属 SFX、保护语音和 Cut-in，并在 `ult_trigger_log` 记录音频帧、微秒时间、播放器状态与时长；selftest 逐角色断言帧号相同、启动差小于 5 ms、文件时长、播放器正在播出。大招语音优先级为 5，播放期间会拒绝普通或强制中文反馈抢占；英文原声台词启用时会保留大招语音全量播放，并将新开的台词播放器降到 −4 dB。M3 还断言 1.25 s 的 CG 关闭后语音仍继续，直到自然结束。文件缺失仍安全回退，但当前交付六套均存在。
+
+### 11.4 操控、相机与反馈
+
+- 鼠标 `+x → cam_yaw>0 → 射线 +x`、鼠标上移 `→ pitch>0`、±32°/±20° 限制以及相机真实 `−Z` 前向与射线一致，继续由重复断言覆盖。
+- 相机平滑的极小尾差会收敛到精确目标；静止后再推进 120 帧，偏航/俯仰变化为 0，且 `camera_forward()` 与 `aim_dir()` 点积大于 0.99999。
+- 开火输入缓冲 0.18 s，覆盖换弹尾段和顿帧；大招输入缓冲 0.14 s，覆盖顿帧或施放锁尾段。能量、冷却和 RESOLVED 禁发规则不变。
+- 开火 FOV 冲击上限 5°，命中上限 8°并快速衰减；70 ms 顿帧、0.25×子弹时间、受击和大招输入均有独立回归。暂停时释放鼠标捕获标志，返回标题/选角同样释放。
+
+### 11.5 热路径与资源控制
+
+- 粒子改为常驻对象池：8 个单次 `CPUParticles3D` 爆发器、12 个冲击环、64 个字母碎片、28 个闪片；每次命中不再创建一组材质、网格和节点。
+- 24 轮突发压力（爆发 + 冲击环 + 碎片）前后，粒子根下节点数保持 **156 → 156 → 156**；清场后 `fx_list=0`，爆发器停止并隐藏。连续多局回归由既有完整 bot 通关和 M3 压力段共同覆盖。
+- 40 个 SFX 播放器、背景音乐播放器与 54 条角色事件音频预热；大招不再在首次触发热路径读盘。仍保留逐音效播放器复用、节点清理和资源缓存。
+- 字体子集化脚本 `tools/fonts/subset_m3_noto.py` 保留 name/license 表、排版特性和 hinting，覆盖源码/README 用字、GB2312 一级汉字 3,755 字、ASCII、CJK 标点与界面符号。`NotoSansSC-Regular.otf` 8,331,336 → **1,026,672 B**，`NotoSansSC-Bold.otf` 8,543,168 → **1,038,900 B**，合计减少 14.81 MB；OFL 文本未修改，ZCOOL 与 Orbitron 回退保持不变。
+
+### 11.6 验收结果与 Web 包体
+
+- 逻辑自测：`SELFTEST SUMMARY: PASS=779 FAIL=0`，`SELFTEST RESULT: PASS`，无 `ERROR`、`WARNING` 或 `leaked`。
+- 同步校验：6 个成品 GLB、2 个子集字体、6 张头像、6 张大招页与 34 张最终截图共 **54/54** 个二进制文件的构建端/本地 SHA-256 全部一致（清单：`reports/manifest_m3_cloud.txt`）。
+- 截图：`shots_m3` 全量 **34/34 PASS**，耗时 95,045 ms；无错误、警告或泄漏。关键图：`shots/23_m3_ult_cutin_nova.png` 至 `shots/28_m3_ult_cutin_echo.png`、`shots/29_m3_model_nova.png` 至 `shots/34_m3_model_echo.png`，以及更新后的 `01_title.png`、`02_select.png`、`15_pov_ult_cutin.png`、`17_select_nova_v2.png`、`22_ult_cutin_mira.png`。
+- Web 导出沿用原排除规则：本地版权剧照、六目录专属英文台词、报告与工具不进网页版。重新导出后的 `build/web/index.pck` 为 **85,945,012 B（81.96 MiB）**，SHA-256 `e56b9b96e9a63309b24fc55c24e5778c12e1cc89cf4a864d9cb9d33eb169467f`，低于 100,000,000 B 上限。
+- 已知限制：AI 跑酷 GLB 只有蒙皮与静态姿态，没有骨骼动画剪辑；WordShot 沿用整节点呼吸、跳跃和倾斜，不做肢体动画。大招 CG 是成品正面渲染加角色色舞台版式，不另生成新姿态。Web 版仍不包含本地版权剧照与六目录专属英文台词，缺失时按既有规则回退。

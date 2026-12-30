@@ -1,0 +1,208 @@
+{
+  "schema": "wordshot.m3.models.v2",
+  "identity_policy": "Keep existing voice identity mapping for all six heroes and 216 hero quote files",
+  "mapping": {
+    "nova": {
+      "source": "chatgpt",
+      "voice": "gw_gpt"
+    },
+    "mira": {
+      "source": "gemini",
+      "voice": "gw_gemini"
+    },
+    "blaze": {
+      "source": "deepseek",
+      "voice": "gw_ds"
+    },
+    "luna": {
+      "source": "kimi",
+      "voice": "gw_kimi"
+    },
+    "volt": {
+      "source": "glm",
+      "voice": "gw_glm"
+    },
+    "echo": {
+      "source": "claude",
+      "voice": "gw_claude"
+    }
+  },
+  "models": [
+    {
+      "hero": "nova",
+      "source_character": "chatgpt",
+      "voice_identity": "gw_gpt",
+      "file": "assets/heroes/nova.glb",
+      "source_sha256": "3f939829ed2a9b18a359c116f2801786c164985005316902021ae240bd9afa7a",
+      "source_bytes": 4167444,
+      "packaged_sha256": "1af2f2714a197215b24246ba7ea8a972ae1e56e8adda67d7765bd2576811b907",
+      "packaged_bytes": 3842936,
+      "texture": {
+        "mime": "image/png",
+        "width": 1536,
+        "height": 768,
+        "mode": "RGBA",
+        "embedded_bytes": 662465,
+        "policy": "PNG 1536x768 lossless with alpha"
+      },
+      "geometry_skin_nodes": "byte-preserved; skinned static model"
+    },
+    {
+      "hero": "mira",
+      "source_character": "gemini",
+      "voice_identity": "gw_gemini",
+      "file": "assets/heroes/mira.glb",
+      "source_sha256": "a1f87e043e56b4e275e93a07b4ce1ff84ae7c5369140e90fa2d211ef8980f9b7",
+      "source_bytes": 4247660,
+      "packaged_sha256": "7434a2e5845a29b6a5854f15765ec083be61281890e7e108c1423da4c05f138d",
+      "packaged_bytes": 3812296,
+      "texture": {
+        "mime": "image/png",
+        "width": 1536,
+        "height": 768,
+        "mode": "RGBA",
+        "embedded_bytes": 737109,
+        "policy": "PNG 1536x768 lossless with alpha"
+      },
+      "geometry_skin_nodes": "byte-preserved; skinned static model"
+    },
+    {
+      "hero": "blaze",
+      "source_character": "deepseek",
+      "voice_identity": "gw_ds",
+      "file": "assets/heroes/blaze.glb",
+      "source_sha256": "a6d22feb49c9bbb1f5cb148bdd8d13ccd510ab2bd23315bba578208609da6e31",
+      "source_bytes": 8989016,
+      "packaged_sha256": "62ef32f59c4c00635aa3c6d2c0724a74d7061c01f5238390940ba47f0d9e6224",
+      "packaged_bytes": 4074048,
+      "texture": {
+        "mime": "image/jpeg",
+        "width": 2048,
+        "height": 2048,
+        "mode": "RGB",
+        "embedded_bytes": 951100,
+        "policy": "JPEG q92 opaque"
+      },
+      "geometry_skin_nodes": "byte-preserved; skinned static model"
+    },
+    {
+      "hero": "luna",
+      "source_character": "kimi",
+      "voice_identity": "gw_kimi",
+      "file": "assets/heroes/luna.glb",
+      "source_sha256": "685b457ef1ae9597a1cf483fe426c426b9110cb60fe6feb88b50a2165925dad6",
+      "source_bytes": 4527500,
+      "packaged_sha256": "0a3132a39f3883726ed61c0c0641f93da3648b0c6c74b77e7ff17ec4a2ab4bf2",
+      "packaged_bytes": 4101684,
+      "texture": {
+        "mime": "image/png",
+        "width": 1536,
+        "height": 768,
+        "mode": "RGBA",
+        "embedded_bytes": 769529,
+        "policy": "PNG 1536x768 lossless with alpha"
+      },
+      "geometry_skin_nodes": "byte-preserved; skinned static model"
+    },
+    {
+      "hero": "volt",
+      "source_character": "glm",
+      "voice_identity": "gw_glm",
+      "file": "assets/heroes/volt.glb",
+      "source_sha256": "1e3a0437683fc639c12158ff8b35d3b2812d3c87fe0c924d81be11f57856e554",
+      "source_bytes": 4121344,
+      "packaged_sha256": "93de2101b4f28f75130e9974aee87da53aee5af77be222d1675880558789e962",
+      "packaged_bytes": 3758460,
+      "texture": {
+        "mime": "image/png",
+        "width": 1536,
+        "height": 768,
+        "mode": "RGBA",
+        "embedded_bytes": 682991,
+        "policy": "PNG 1536x768 lossless with alpha"
+      },
+      "geometry_skin_nodes": "byte-preserved; skinned static model"
+    },
+    {
+      "hero": "echo",
+      "source_character": "claude",
+      "voice_identity": "gw_claude",
+      "file": "assets/heroes/echo.glb",
+      "source_sha256": "92160d7dfb989fb6795724df1bbdd4e892c85873048c60cc45f27ba20acbac67",
+      "source_bytes": 9130172,
+      "packaged_sha256": "13e3092928f72a597016af115f4c60283bf415e8f5d37f2543f5477cf1fc323a",
+      "packaged_bytes": 4173472,
+      "texture": {
+        "mime": "image/jpeg",
+        "width": 2048,
+        "height": 2048,
+        "mode": "RGB",
+        "embedded_bytes": 953004,
+        "policy": "JPEG q92 opaque"
+      },
+      "geometry_skin_nodes": "byte-preserved; skinned static model"
+    }
+  ],
+  "model_bytes_source_total": 35183136,
+  "model_pack_bytes": 23762896,
+  "saved_bytes": 11420240,
+  "lighting": "Runtime overrides imported GLB materials with unlit atlas-only BaseMaterial3D and vertex_color_use_as_albedo=false; COLOR_0 is auxiliary authoring data and is not a color tint.",
+  "orientation": {
+    "native_front": "+Z",
+    "model_scale": 1.36,
+    "title_facing_dot": 0.862,
+    "select_facing_dot": 0.908,
+    "upright_dot": 0.999
+  },
+  "art": {
+    "portrait_size": [
+      512,
+      512
+    ],
+    "cutin_size": [
+      1536,
+      768
+    ],
+    "source": "finished AI-parkour front renders",
+    "scripts": [
+      "tools/art/make_m3_roster_assets.py",
+      "tools/art/compress_m3_glb_textures.py"
+    ]
+  },
+  "font_trim": {
+    "script": "tools/fonts/subset_m3_noto.py",
+    "regular_bytes": 1026672,
+    "bold_bytes": 1038900,
+    "total_bytes": 2065572,
+    "original_total_bytes": 16874504,
+    "coverage": "app strings + 3755 GB2312 level-1 ideographs + punctuation/symbols"
+  },
+  "web": {
+    "index_pck_bytes": 85945012,
+    "limit_bytes": 100000000,
+    "sha256": "e56b9b96e9a63309b24fc55c24e5778c12e1cc89cf4a864d9cb9d33eb169467f"
+  },
+  "acceptance": {
+    "selftest": {
+      "pass": 779,
+      "fail": 0
+    },
+    "shots": {
+      "saved": 34,
+      "wanted": 34,
+      "elapsed_ms": 95045,
+      "warnings": 0,
+      "leaks": 0
+    }
+  },
+  "limitations": [
+    "Source GLBs contain skins but no animation clips; whole-node WordShot motion is used.",
+    "Ultimate pages are styled compositions from finished front renders rather than new posed renders.",
+    "Web excludes local copyrighted stills and per-hero quote directories under the existing export rules."
+  ],
+  "hash_sync": {
+    "compared_files": 54,
+    "mismatches": 0,
+    "manifest": "reports/manifest_m3_cloud.txt"
+  }
+}

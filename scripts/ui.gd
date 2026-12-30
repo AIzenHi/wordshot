@@ -632,7 +632,7 @@ func _build_ult_cutin() -> void:
 	# fallback: colored block + enlarged portrait (used when ui/cutins/{id}.png is missing)
 	_ult_fallback_bg = Panel.new()
 	_ult_fallback_bg.name = "FallbackBg"
-	_ult_fallback_bg.position = Vector2(640, 110)
+	_ult_fallback_bg.position = Vector2(128, 54)
 	_ult_fallback_bg.size = Vector2(1024, 500)
 	_ult_fallback_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ult_root.add_child(_ult_fallback_bg)
@@ -645,7 +645,7 @@ func _build_ult_cutin() -> void:
 	_ult_fallback_bg.add_child(_ult_fallback_portrait)
 	_ult_img = TextureRect.new()
 	_ult_img.name = "Cutin"
-	_ult_img.position = Vector2(640, 110)
+	_ult_img.position = Vector2(128, 54)
 	_ult_img.size = Vector2(1024, 500)
 	_ult_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_ult_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -653,13 +653,13 @@ func _build_ult_cutin() -> void:
 	_ult_root.add_child(_ult_img)
 	_ult_tag_bg = Panel.new()
 	_ult_tag_bg.name = "UltTagBg"
-	_ult_tag_bg.position = Vector2(W * 0.5 - 96, 52)
+	_ult_tag_bg.position = Vector2(W * 0.5 - 96, 14)
 	_ult_tag_bg.size = Vector2(192, 42)
 	_ult_tag_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ult_root.add_child(_ult_tag_bg)
-	_ult_title_lbl = _label(_ult_root, "ULTIMATE", Vector2(0, 53), Vector2(W, 40), 26, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER, Color(0.03, 0.03, 0.1), 8, Color(0, 0, 0, 0.0), 0, 1)
-	_ult_name_lbl = _label(_ult_root, "全知检索", Vector2(0, 486), Vector2(W, 84), 66, COL_GOLD, HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER, Color(0.08, 0.04, 0.02), 14, Color(0, 0, 0, 0.6), 8, 0)
-	_ult_sub_lbl = _label(_ult_root, "", Vector2(0, 572), Vector2(W, 40), 24, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER, Color(0.06, 0.04, 0.12), 8, Color(0, 0, 0, 0.5), 4, 0)
+	_ult_title_lbl = _label(_ult_root, "ULTIMATE", Vector2(0, 15), Vector2(W, 40), 26, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER, Color(0.03, 0.03, 0.1), 8, Color(0, 0, 0, 0.0), 0, 1)
+	_ult_name_lbl = _label(_ult_root, "全知检索", Vector2(0, 558), Vector2(W, 68), 58, COL_GOLD, HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER, Color(0.08, 0.04, 0.02), 14, Color(0, 0, 0, 0.6), 8, 0)
+	_ult_sub_lbl = _label(_ult_root, "", Vector2(0, 646), Vector2(W, 38), 22, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER, Color(0.06, 0.04, 0.12), 8, Color(0, 0, 0, 0.5), 4, 0)
 
 
 func _cutin_tex(id: String) -> Texture2D:
@@ -748,9 +748,11 @@ func _tick_ult_cutin(dt: float) -> void:
 	_ult_root.modulate.a = alpha
 	_ult_dim.color = Color(0.01, 0.01, 0.04, 0.55 * clampf(u / 0.12, 0.0, 1.0))
 	_ult_sweep.position.x = -W + fmod(u * 2.6, 1.0) * (W * 2.0)
-	_ult_img.position.x = 640.0 - 512.0 + slide
-	_ult_fallback_bg.position.x = 640.0 - 512.0 + slide
+	_ult_img.position.x = 128.0 + slide
+	_ult_fallback_bg.position.x = 128.0 + slide
 	_ult_title_lbl.position.x = slide
+	_ult_img.position.y = 54.0
+	_ult_fallback_bg.position.y = 54.0
 	_ult_tag_bg.position.x = W * 0.5 - 96 + slide
 	_ult_name_lbl.position.x = slide * 0.6
 	_ult_sub_lbl.position.x = slide * 0.4

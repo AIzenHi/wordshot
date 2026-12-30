@@ -8,6 +8,7 @@ const Cfg = preload("res://scripts/game_config.gd")
 const BASE_SCALE_PLAY := 0.96
 const BASE_SCALE_SELECT := 1.24
 const BASE_SCALE_TITLE := 0.98
+const M3_MODEL_SCALE := 1.36         # AI-parkour renders are 1.10 m tall; match prior 1.50 m stage presence
 # GLB front is +Z and the camera sits at +Z looking toward -Z, so rotation.y = 0 faces the player.
 const ROT_PLAY := 0.34              # slightly turned toward the centre of the stage
 const ROT_SELECT := -0.34
@@ -185,11 +186,51 @@ func set_muse(muse_node: Node3D, accent: Color = Color(0.1, 0.85, 1.0), primary:
 	muse.name = "MuseModel"
 	muse.rotation = Vector3.ZERO
 	muse.position = Vector3.ZERO
+	# The finished AI-parkour GLBs already use +Z as character-front, which is
+	# the same convention as the old WordShot roster. A positive scale keeps
+	# the model upright and facing the stage camera.
+	muse.scale = Vector3.ONE * M3_MODEL_SCALE
+	_apply_m3_materials(muse)
 	model_root.add_child(muse)
 	base_accent = accent
 	base_color = primary
 	_pop_t = 0.35
 	_apply_colors()
+
+
+func model_facing_world() -> Vector3:
+	# M3 source renders use local +Z as the front. The basis column rotates that
+	# identity-facing vector through every stage pose for repeatable checks.
+	if muse == null or not is_instance_valid(muse):
+		return Vector3.ZERO
+	return (muse.global_transform.basis.z / maxf(muse.global_transform.basis.z.length(), 0.0001)).normalized()
+
+
+func model_up_world() -> Vector3:
+	if muse == null or not is_instance_valid(muse):
+		return Vector3.ZERO
+	return (muse.global_transform.basis.y / maxf(muse.global_transform.basis.y.length(), 0.0001)).normalized()
+
+
+func _apply_m3_materials(node: Node) -> void:
+	# The finished AI-parkour atlases already contain authored toon shading.
+	# Render those exact colors unlit so WordShot's rotating magenta/cyan stage
+	# fills cannot recolour orange cloth purple or change character identity.
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh != null:
+			for surface in mi.mesh.get_surface_count():
+				var source_mat: Material = mi.get_active_material(surface)
+				if source_mat is BaseMaterial3D:
+					var mat := source_mat as BaseMaterial3D
+					mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+					# AI-parkour's authoring files carry auxiliary COLOR_0 data.
+					# Godot's generic glTF import multiplies it into albedo, which
+					# recolours Claude's orange cloth purple; the finished render
+					# and intended identity are defined by the base-color atlas.
+					mat.vertex_color_use_as_albedo = false
+	for child in node.get_children():
+		_apply_m3_materials(child)
 
 
 func _apply_colors() -> void:

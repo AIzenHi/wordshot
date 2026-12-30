@@ -109,10 +109,12 @@ func is_playing() -> bool:
 
 
 func set_quote_hold(dur: float) -> void:
-	# The English quote line owns the mic for `dur` seconds: every hero cue is dropped,
-	# the current cue is cut, and the Music bus stays ducked for the whole line.
+	# The English quote line owns the ordinary cue channel for `dur` seconds.
+	# An ultimate line is protected: it finishes at full length, while the
+	# quote still gets its own player, hold and music duck.
 	quote_hold_left = maxf(quote_hold_left, dur)
-	stop()
+	if not (current_event == "ult" and is_playing()):
+		stop()
 	_start_duck(dur)
 
 
@@ -134,6 +136,11 @@ func play_cue(hero_id: String, event: String, force: bool = false) -> float:
 		return 0.0
 	if quote_hold_left > 0.0:
 		stats_blocked_quote += 1
+		return 0.0
+	# Cast voicelines are a completed audio contract. Even a forced finish
+	# cue is dropped while the short ultimate line is still audible.
+	if current_event == "ult" and is_playing() and event != "ult":
+		stats_blocked_prio += 1
 		return 0.0
 	var line: String = Cfg.voice_line(hero_id, event)
 	if line == "":
@@ -167,7 +174,10 @@ func play_cue(hero_id: String, event: String, force: bool = false) -> float:
 	hold_left = dur
 	cooldown[event] = _clock
 	stats_played += 1
-	history.append({"hero": hero_id, "event": event, "prio": prio, "t": _clock, "dur": dur, "line": line})
+	history.append({
+		"hero": hero_id, "event": event, "prio": prio, "t": _clock, "dur": dur,
+		"line": line, "frame": Engine.get_process_frames(), "usec": Time.get_ticks_usec(),
+	})
 	if history.size() > 64:
 		history.pop_front()
 	_start_duck(dur)

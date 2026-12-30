@@ -220,6 +220,7 @@ static func run(g) -> void:
 	_selftest_ult(g)
 	_selftest_still(g)
 	_selftest_audio_v2(g)
+	_selftest_m3(g)
 	_selftest_select_layout(g)
 	# final invariants: time_scale restored, no leaked fx, no lingering quote hold
 	_ok("final_time_scale_1_0", is_equal_approx(Engine.time_scale, 1.0) and is_equal_approx(g.time_scale_mul, 1.0) and g.bullet_t <= 0.0 and g.hitstop_t <= 0.0)
@@ -2422,3 +2423,237 @@ static func _selftest_audio_v2(g) -> void:
 		else:
 			pdims.append("%s:%dx%d" % [hid, imgp.get_width(), imgp.get_height()])
 	_ok("portraits_all_valid_mixed_sizes", pok, str(pdims))
+
+# ---------------------------------------------------------------- 17. M3 asset / facing / CG / audio / feel / stability
+
+static func _selftest_m3(g) -> void:
+	_section = "m3"
+	# Finished source GLBs are pinned byte-for-byte: this catches a wrong hero
+	# mapping, an accidental re-export, or a silent fallback to v2 models.
+	var hash_ok: bool = true
+	var hashes: Array = []
+	var total_model_bytes: int = 0
+	for hid in Cfg.HERO_IDS:
+		var want_sha: String = str(Cfg.HERO_MODEL_SHA256.get(hid, ""))
+		var got_sha: String = FileAccess.get_sha256(Cfg.hero_glb_path(hid)).to_lower()
+		var length: int = 0
+		var f: FileAccess = FileAccess.open(Cfg.hero_glb_path(hid), FileAccess.READ)
+		if f != null:
+			length = f.get_length()
+			f.close()
+		total_model_bytes += length
+		hashes.append("%s:%s:%dB" % [hid, got_sha.left(10), length])
+		if want_sha == "" or got_sha != want_sha or length < 1000000:
+			hash_ok = false
+	_ok("m3_six_source_glb_hashes_exact", hash_ok, str(hashes))
+	_ok("m3_model_pack_lightweight_under_40mb", total_model_bytes < 40000000, "%d bytes (%.1f MiB)" % [total_model_bytes, float(total_model_bytes) / 1048576.0])
+	print("M3_MODEL_PACK bytes=%d detail=%s" % [total_model_bytes, str(hashes)])
+
+	# Every model is rendered in title and select. Measure actual world-space
+	# facing against the real camera, plus an upright up-vector and positive scale.
+	var title_ok: bool = true
+	var select_ok: bool = true
+	var face_detail: Array = []
+	for hid in Cfg.HERO_IDS:
+		g._enter_title(true)
+		g.debug_set_hero(hid, false)
+		g.muse_rig.set_mode("title")
+		g.muse_rig.position = g.MUSE_POS_TITLE
+		g.refresh_visuals(0.0, true, false)
+		var title_facing: Vector3 = g.muse_rig.model_facing_world()
+		var title_to_cam: Vector3 = (g.camera.global_position - g.muse_rig.muse.global_position).normalized()
+		var title_dot: float = title_facing.dot(title_to_cam)
+		var title_up: float = g.muse_rig.model_up_world().y
+		var model_scale_ok: bool = g.muse_rig.muse.scale.x > 1.30 and g.muse_rig.muse.scale.y > 1.30 and g.muse_rig.muse.scale.z > 1.30
+		var mat_stats: Array = _material_shading_stats(g.muse_rig.muse)
+		var source_colors_ok: bool = int(mat_stats[0]) > 0 and int(mat_stats[1]) == int(mat_stats[0]) and int(mat_stats[2]) == int(mat_stats[0])
+		if title_dot < 0.84 or title_up < 0.98 or not model_scale_ok or not source_colors_ok:
+			title_ok = false
+		g.enter_select()
+		g.select_hero_at(hid)
+		g.refresh_visuals(0.25, false, false)
+		var sel_facing: Vector3 = g.muse_rig.model_facing_world()
+		var sel_to_cam: Vector3 = (g.camera.global_position - g.muse_rig.muse.global_position).normalized()
+		var sel_dot: float = sel_facing.dot(sel_to_cam)
+		var sel_up: float = g.muse_rig.model_up_world().y
+		if sel_dot < 0.82 or sel_up < 0.98 or g.ui._portrait(hid) == null or g.ui._portrait(hid).get_width() != 512:
+			select_ok = false
+		face_detail.append("%s title=%.3f select=%.3f up=%.3f/%.3f unlit=%s" % [hid, title_dot, sel_dot, title_up, sel_up, str(source_colors_ok)])
+	_ok("m3_title_models_face_camera_upright", title_ok, str(face_detail))
+	_ok("m3_select_models_face_camera_upright", select_ok, str(face_detail))
+	print("M3_FACING %s" % str(face_detail))
+
+	# Six real M3 pages: large, unique, and laid out below/away from the card so
+	# the name and subtitle never cover the character render.
+	var cutin_hashes: Dictionary = {}
+	var art_ok: bool = true
+	var art_detail: Array = []
+	for hid in Cfg.HERO_IDS:
+		var p: String = ProjectSettings.globalize_path("res://ui/cutins/%s.png" % hid)
+		var img: Image = Image.load_from_file(p) if FileAccess.file_exists(p) else null
+		var fp: FileAccess = FileAccess.open("res://ui/cutins/%s.png" % hid, FileAccess.READ)
+		var fsize: int = fp.get_length() if fp != null else 0
+		if fp != null:
+			fp.close()
+		var sha: String = FileAccess.get_sha256("res://ui/cutins/%s.png" % hid)
+		cutin_hashes[sha] = true
+		var ok_img: bool = img != null and not img.is_empty() and img.get_width() >= 1024 and img.get_height() >= 512 and img.get_width() * 2 == img.get_height() * 4 and fsize > 150000
+		if not ok_img:
+			art_ok = false
+		art_detail.append("%s:%dx%d:%dKB" % [hid, img.get_width() if img != null else 0, img.get_height() if img != null else 0, fsize / 1024])
+	_ok("m3_six_cutins_hi_res_unique", art_ok and cutin_hashes.size() == 6, str(art_detail))
+	_ok("m3_cutin_text_below_art_no_overlap", g.ui._ult_img.position.y + g.ui._ult_img.size.y <= g.ui._ult_name_lbl.position.y and g.ui._ult_name_lbl.position.y + g.ui._ult_name_lbl.size.y <= g.ui._ult_sub_lbl.position.y and g.ui._ult_sub_lbl.position.y + g.ui._ult_sub_lbl.size.y <= 690.0, "img=%.0f..%.0f name=%.0f..%.0f sub=%.0f..%.0f" % [g.ui._ult_img.position.y, g.ui._ult_img.position.y + g.ui._ult_img.size.y, g.ui._ult_name_lbl.position.y, g.ui._ult_name_lbl.position.y + g.ui._ult_name_lbl.size.y, g.ui._ult_sub_lbl.position.y, g.ui._ult_sub_lbl.position.y + g.ui._ult_sub_lbl.size.y])
+
+	# Six real casts: verify both audio players, frame identity, full asset
+	# lengths, the CG texture, and that normal/forced cues cannot steal the ult.
+	var audio_ok: bool = true
+	var audio_detail: Array = []
+	for i in Cfg.HERO_IDS.size():
+		var hid: String = Cfg.HERO_IDS[i]
+		g.voice.reset_session()
+		_ult_ready_run(g, hid, 98000 + i)
+		g.ult_energy = 100
+		var did_cast: bool = g.use_ult()
+		var rec: Dictionary = g.ult_trigger_log[g.ult_trigger_log.size() - 1] if not g.ult_trigger_log.is_empty() else {}
+		var same_frame: bool = int(rec.get("frame", -1)) == int(rec.get("sfx_frame", -2)) and int(rec.get("sfx_frame", -2)) == int(rec.get("voice_frame", -3))
+		var close_us: bool = absi(int(rec.get("voice_usec", 0)) - int(rec.get("sfx_usec", 0))) < 5000
+		var sfx_dur: float = float(rec.get("sfx_dur", 0.0))
+		var voice_dur: float = float(rec.get("voice_dur", 0.0))
+		g.voice.set_quote_hold(0.2)
+		var quote_safe: bool = g.voice.current_event == "ult" and g.voice.is_playing() and g.voice.current_hero == hid
+		g.voice.clear_quote_hold()
+		var played_before: int = g.voice.stats_played
+		var stolen: float = g.voice.play_cue(hid, "hit", true)
+		var remains: bool = g.voice.current_event == "ult" and g.voice.current_hero == hid and g.voice.stats_played == played_before
+		var row_ok: bool = did_cast and same_frame and close_us and bool(rec.get("sfx_playing", false)) and sfx_dur > 1.0 and voice_dur > 1.8 and str(rec.get("voice_event", "")) == "ult" and str(rec.get("voice_hero", "")) == hid and bool(rec.get("cutin_active", false)) and str(rec.get("cutin_id", "")) == hid and quote_safe and stolen == 0.0 and remains
+		if not row_ok:
+			audio_ok = false
+		var trigger_delta_ms: float = float(int(rec.get("voice_usec", 0)) - int(rec.get("sfx_usec", 0))) / 1000.0
+		audio_detail.append("%s sfx=%.2fs voice=%.2fs frame=%s/%s dt=%.2fms stolen=%.2f" % [hid, sfx_dur, voice_dur, str(rec.get("sfx_frame", -1)), str(rec.get("voice_frame", -1)), trigger_delta_ms, stolen])
+		_ok("m3_ult_%s_cg_sfx_voice_same_frame_full" % hid, row_ok, str(rec))
+	_ok("m3_alt_six_audio_sets_complete_and_protected", audio_ok, str(audio_detail))
+	print("M3_ULT_AUDIO %s" % str(audio_detail))
+
+	# The card closes on schedule while the protected voice continues to finish.
+	g.voice.reset_session()
+	_ult_ready_run(g, "echo", 98050)
+	for w in g.words:
+		g.debug_set_word_z(w, -40.0)
+	g.ult_energy = 100
+	g.use_ult()
+	var voice_dur_echo: float = g.voice.current_dur
+	g.debug_step(1.30)
+	_ok("m3_cutin_closes_at_1_25s_but_voice_continues", g.voice.current_dur > 1.30 and not g.ui.is_ult_cutin_active() and g.ui._ult_img.texture == null and g.voice.current_event == "ult" and g.voice.is_playing(), "voice=%.2fs active=%s cutin=%s" % [voice_dur_echo, str(g.voice.is_playing()), str(g.ui.is_ult_cutin_active())])
+
+	# Input buffering: a shot is remembered through the tail of reload/hitstop;
+	# an ult input pressed during the tail of cast lock fires once lock clears.
+	g.voice.reset_session()
+	_ult_ready_run(g, "nova", 98100)
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	for w in g.words:
+		g.debug_set_word_z(w, -40.0)
+	g.mag = 2
+	g.reload_total = 1.0
+	g.reload_t = 0.10
+	g.aim_reset()
+	g._apply_camera(0.0, true)
+	var shots_before: int = g.shots_fired
+	var reload_req: Dictionary = g._request_fire_input()
+	g.debug_step(0.12)
+	_ok("m3_fire_input_buffers_through_reload_tail", str(reload_req.get("reason", "")) == "reloading" and not bool(reload_req.get("fired", true)) and g.shots_fired == shots_before + 1 and g.fire_buffer_t <= 0.0, "fired=%d before=%d buffer=%.3f" % [g.shots_fired, shots_before, g.fire_buffer_t])
+
+	_ult_ready_run(g, "mira", 98101)
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	for w in g.words:
+		g.debug_set_word_z(w, -40.0)
+	g.hitstop_t = 0.05
+	shots_before = g.shots_fired
+	var hs_req: Dictionary = g._request_fire_input()
+	g.debug_step(0.03)
+	var during_hs: int = g.shots_fired
+	g.debug_step(0.05)
+	_ok("m3_fire_input_buffers_through_hitstop", str(hs_req.get("reason", "")) == "hitstop" and during_hs == shots_before and g.shots_fired == shots_before + 1 and g.fire_buffer_t <= 0.0, "during=%d final=%d" % [during_hs, g.shots_fired])
+
+	_ult_ready_run(g, "nova", 98102)
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	for w in g.words:
+		g.debug_set_word_z(w, -40.0)
+	g.ult_energy = 100
+	g.ult_cast_lock = 0.08
+	var buffered_ult: bool = g._request_ult_input()
+	g.debug_step(0.03)
+	var before_lock: String = g.ult_active_id
+	g.debug_step(0.06)
+	_ok("m3_ult_input_buffers_through_cast_lock_tail", not buffered_ult and before_lock == "" and g.ult_active_id == "nova" and g.ult_buffer_t <= 0.0, "before=%s after=%s buffer=%.3f" % [before_lock, g.ult_active_id, g.ult_buffer_t])
+
+	# Camera settles exactly, ray and aim stay identical after settling, and the
+	# cap/decay keep FOV punch bounded.
+	g._enter_title(true)
+	g.aim_reset()
+	g.cam_kick = 0.0
+	g.aim_set(0.42, 0.23)
+	for n in 240:
+		g._apply_camera(1.0 / 60.0, false)
+	var settled_yaw: float = g.cam_yaw
+	var settled_pitch: float = g.cam_pitch
+	for n in 120:
+		g._apply_camera(1.0 / 60.0, false)
+	var settle_ok: bool = settled_yaw == g.aim_yaw and settled_pitch == g.aim_pitch and g.cam_yaw == settled_yaw and g.cam_pitch == settled_pitch and g.camera_forward().dot(Cfg.aim_dir(g.cam_yaw, g.cam_pitch)) > 0.99999
+	_ok("m3_camera_stops_with_zero_drift_and_ray_match", settle_ok, "yaw=%.8f pitch=%.8f dot=%.8f" % [g.cam_yaw, g.cam_pitch, g.camera_forward().dot(Cfg.aim_dir(g.cam_yaw, g.cam_pitch))])
+
+	_ult_ready_run(g, "nova", 98103)
+	_sim_until_phase(g, g.RoundPhase.FLYING)
+	for w in g.words:
+		g.debug_set_word_z(w, -40.0)
+	g.aim_reset()
+	g._apply_camera(0.0, true)
+	g.fire_shot()
+	_ok("m3_fov_impulse_bounded", g.fov_pulse <= Cfg.FOV_PULSE * 1.6 + 0.001 and g.camera.fov <= Cfg.CAM_FOV + Cfg.FOV_PULSE + 0.1, "pulse=%.3f fov=%.3f" % [g.fov_pulse, g.camera.fov])
+	g.mouse_delta_captured = true
+	g.toggle_pause()
+	_ok("m3_pause_releases_mouse_delta_capture", g.state == ST_PAUSED and g.mouse_delta_captured == false)
+	g.resume_game()
+
+	# Node reuse proof: after pools warm, 24 rapid bursts/rings/fragments add no
+	# nodes. Peak work is capped and clear/restart returns every transient node.
+	g._clear_fx()
+	g._clear_particles()
+	var nodes_before: int = g.particles_root.get_child_count()
+	var stress_words: Dictionary = {"word": "WORD"}
+	for n in 24:
+		g._spawn_burst(Vector3(0.0, 1.0, -2.0), Color(0.5, 0.8, 1.0), 26, 6.0, 0.6, false)
+		g._spawn_shock_ring(Vector3(0.0, 1.2, -2.0), Color(0.9, 0.6, 0.2), 2.0)
+		g._spawn_fragments(stress_words, Vector3(0.0, 1.2, -2.0), Color(0.8, 0.9, 1.0), 12, 5.0)
+	var nodes_peak: int = g.particles_root.get_child_count()
+	g._clear_fx()
+	g._clear_particles()
+	var nodes_after: int = g.particles_root.get_child_count()
+	_ok("m3_fx_pools_bounded_no_hotpath_nodes", nodes_before == nodes_peak and nodes_before == nodes_after and g._fx_count() == 0, "nodes=%d peak=%d after=%d fx=%d" % [nodes_before, nodes_peak, nodes_after, g._fx_count()])
+	_ok("m3_fx_pool_sizes_capped", g.burst_pool.size() == 8 and g.shock_ring_pool.size() == 12 and g.fragment_label_pool.size() == 64 and g.shard_pool.size() == 28, "%d/%d/%d/%d" % [g.burst_pool.size(), g.shock_ring_pool.size(), g.fragment_label_pool.size(), g.shard_pool.size()])
+	print("M3_PERF particle_nodes=%d peak=%d pools=%d/%d/%d/%d fx_after=%d" % [nodes_before, nodes_peak, g.burst_pool.size(), g.shock_ring_pool.size(), g.fragment_label_pool.size(), g.shard_pool.size(), g._fx_count()])
+
+	g.voice.reset_session()
+	g._enter_title(true)
+
+
+static func _material_shading_stats(node: Node) -> Array:
+	var total: int = 0
+	var unshaded: int = 0
+	var atlas_only: int = 0
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh != null:
+			for surface in mi.mesh.get_surface_count():
+				var mat: Material = mi.get_active_material(surface)
+				if mat is BaseMaterial3D:
+					total += 1
+					if (mat as BaseMaterial3D).shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
+						unshaded += 1
+					if not (mat as BaseMaterial3D).vertex_color_use_as_albedo:
+						atlas_only += 1
+	for child in node.get_children():
+		var sub: Array = _material_shading_stats(child)
+		total += int(sub[0])
+		unshaded += int(sub[1])
+		atlas_only += int(sub[2])
+	return [total, unshaded, atlas_only]

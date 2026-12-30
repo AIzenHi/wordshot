@@ -9,7 +9,7 @@ const Quotes = preload("res://scripts/quotes_data.gd")
 const ST_PLAY := 1
 const ST_RESULT := 3
 
-const WANT := 22
+const WANT := 34
 
 
 static func run(g) -> void:
@@ -590,8 +590,32 @@ static func run(g) -> void:
 		g.restore_pose_visuals()
 		ok_count += await _cap(g, out_dir.path_join("22_ult_cutin_mira.png"), 2, t0)
 
+	# ------------------------------------------------------------ M3: six final CG pages + six live models
+	# 23..28 — every finished CG is posed through the real cast path, at the
+	# same low-motion point used by the historic cut-in captures.
+	for ci in Cfg.HERO_IDS.size():
+		var shot_no: int = 23 + ci
+		if only < 0 or only == shot_no:
+			var cut_hero: String = Cfg.HERO_IDS[ci]
+			_pose_m3_ult(g, cut_hero, 20261223 + ci)
+			ok_count += await _cap(g, out_dir.path_join("%02d_m3_ult_cutin_%s.png" % [shot_no, cut_hero]), 2, t0)
+
+	# 29..34 — one clean select-stage capture per model. These are the visual
+	# counterparts to the world-space facing assertions in selftest.
+	for mi in Cfg.HERO_IDS.size():
+		var shot_no2: int = 29 + mi
+		if only < 0 or only == shot_no2:
+			var model_hero: String = Cfg.HERO_IDS[mi]
+			_pose_m3_select(g, model_hero)
+			ok_count += await _cap(g, out_dir.path_join("%02d_m3_model_%s.png" % [shot_no2, model_hero]), 2, t0)
+
 	# cleanup shot-session save
 	_cleanup(g)
+	# Let queue_free()/rendered viewport resources settle before process exit.
+	# Exiting in the same frame made ObjectDB accounting timing-dependent on
+	# software Vulkan and could emit a four-instance leak warning.
+	await g.get_tree().process_frame
+	await g.get_tree().process_frame
 	var elapsed: int = Time.get_ticks_msec() - t0
 	var want_n: int = WANT if only < 0 else 1
 	print("SHOTS SUMMARY: saved=%d/%d elapsed_ms=%d" % [ok_count, want_n, elapsed])
@@ -600,11 +624,14 @@ static func run(g) -> void:
 
 
 static func _cleanup(g) -> void:
-	g.shots_mode = false
+	# Keep shots_mode set until quit so the two settlement frames below do not
+	# enter normal gameplay, start title BGM at shutdown, and create a
+	# timing-dependent OGG playback leak.
 	g._safe_reset_time()
 	g._clear_ult_state()
 	g._clear_still()
 	g._clear_fx()
+	g._clear_particles()
 	g._stop_quote_voice()
 	if g.fp_rig != null:
 		g.fp_rig.clear_transient()
@@ -676,6 +703,40 @@ static func _step_visual(g, dt: float, play: bool) -> void:
 	if play and g.fp_rig != null:
 		g.fp_rig.visible = true
 		g.fp_rig.update(dt, g.cam_yaw, g.cam_pitch, {"ult_active": g.ult_active_id != ""})
+
+
+static func _pose_m3_ult(g, hero_id_v: String, seed_v: int) -> void:
+	_reset_pose(g, hero_id_v, "normal")
+	g.start_run(seed_v)
+	for i in 100:
+		if g.round_phase == g.RoundPhase.FLYING:
+			break
+		g.advance(1.0 / 60.0)
+	for w in g.words:
+		g.debug_set_word_z(w, -34.0)
+	g.mag = 2
+	g.ult_energy = 100
+	g.tts_quiet_pose()
+	g.ui.clear_transient()
+	var cast_ok: bool = g.use_ult()
+	print("M3_SHOT_ULT hero=%s cast=%s" % [hero_id_v, str(cast_ok)])
+	# Mid-page, after slide-in, with the full render and both caption lines settled.
+	g.ult_cutin_t = g.ult_cutin_dur - 0.36
+	g.ui._ult_cutin_t = g.ui._ult_cutin_dur - 0.36
+	g.restore_pose_visuals()
+	g.ui.tick(0.03)
+	g.restore_pose_visuals()
+
+
+static func _pose_m3_select(g, hero_id_v: String) -> void:
+	g.debug_set_hero(hero_id_v, false)
+	g.debug_set_difficulty("normal", false)
+	g._enter_title(true)
+	g.enter_select()
+	g.select_hero_at(hero_id_v)
+	g.title_time = 0.8
+	g.tts_quiet_pose()
+	_step_visual(g, 0.5, false)
 
 
 static func _force_quote(g, qid: String) -> void:

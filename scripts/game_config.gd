@@ -49,6 +49,8 @@ const STILL_MODE := true             # show the movie-still "cinema moment" on c
 const ULT_ENERGY_MAX := 100
 const ULT_ENERGY_PER_HIT := 25
 const ULT_CAST_LOCK := 0.6           # seconds after casting before another ult can start (game time)
+const FIRE_INPUT_BUFFER := 0.18      # short input memory while reload / hitstop clears
+const ULT_INPUT_BUFFER := 0.14       # F/RMB pressed at the tail of hitstop / cast lock
 const ULT_NOVA_SPEED := 0.60
 const ULT_NOVA_DUR := 6.0
 const ULT_MIRA_SHIELD := 2
@@ -106,6 +108,19 @@ const HERO_GLB := {
 	"luna": "res://assets/heroes/luna.glb",
 	"volt": "res://assets/heroes/volt.glb",
 	"echo": "res://assets/heroes/echo.glb",
+}
+const HERO_MODEL_SOURCE := {
+	"nova": "ai-parkour/chatgpt", "mira": "ai-parkour/gemini",
+	"blaze": "ai-parkour/deepseek", "luna": "ai-parkour/kimi",
+	"volt": "ai-parkour/glm", "echo": "ai-parkour/claude",
+}
+const HERO_MODEL_SHA256 := {
+	"nova": "1af2f2714a197215b24246ba7ea8a972ae1e56e8adda67d7765bd2576811b907",
+	"mira": "7434a2e5845a29b6a5854f15765ec083be61281890e7e108c1423da4c05f138d",
+	"blaze": "62ef32f59c4c00635aa3c6d2c0724a74d7061c01f5238390940ba47f0d9e6224",
+	"luna": "0a3132a39f3883726ed61c0c0641f93da3648b0c6c74b77e7ff17ec4a2ab4bf2",
+	"volt": "93de2101b4f28f75130e9974aee87da53aee5af77be222d1675880558789e962",
+	"echo": "13e3092928f72a597016af115f4c60283bf415e8f5d37f2543f5477cf1fc323a",
 }
 # Defaults applied on top of a hero's mods: hp 5, mag 6, reload 1.0, score_mul 1.0, slow_mul 1.0, shield 0
 const HERO_BASE := {"hp": 5, "mag": 6, "reload_time": 1.0, "score_mul": 1.0, "slow_mul": 1.0, "shield": 0}

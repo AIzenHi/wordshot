@@ -127,6 +127,8 @@ var sfx_counts: Dictionary = {}
 var sfx_missing: Array = []
 var sfx_calls: Dictionary = {}          # every play_sfx attempt incl. missing files (logic tests)
 var last_sfx: String = ""
+var sfx_last_frame: int = -1
+var sfx_last_usec: int = 0
 var voice: VoiceMgrScript = null
 # P1: full English line read by a clear narrator voice after a correct answer
 var quote_player: AudioStreamPlayer
@@ -150,6 +152,10 @@ var gate_root: Node3D
 var gate_ring_mat: StandardMaterial3D
 var particles_root: Node3D
 var dust: Array = []
+var burst_pool: Array = []              # reusable CPUParticles3D one-shot emitters
+var shock_ring_pool: Array = []         # reusable ring meshes + materials
+var fragment_label_pool: Array = []     # reusable Label3D glyph fragments
+var shard_pool: Array = []              # reusable additive shard quads
 var muse_rig: Node3D
 var gun_root: Node3D                     # == first_person_rig.gun (kept for convenience)
 var fp_rig: Node3D                       # scripts/first_person_rig.gd
@@ -173,6 +179,8 @@ var last_hit_pos: Vector3 = Vector3.ZERO
 var last_shot_dir: Vector3 = Vector3(0, 0, -1)
 var last_shot_origin: Vector3 = Vector3.ZERO
 var last_tracer_dist: float = 0.0
+var fire_buffer_t: float = 0.0          # F/LMB input memory across hitstop/reload
+var ult_buffer_t: float = 0.0           # F/RMB input memory across hitstop/cast lock
 # ---- still moment
 var still_active: bool = false
 var still_quote_id: String = ""
@@ -195,6 +203,7 @@ var ult_round_score_mul: float = 1.0    # blaze: 1.5 for the round in which the 
 var ult_bolt_gold: bool = false         # volt: golden arc tracer flag
 var ult_ready_announced: bool = false
 var ult_hud_prompt: bool = false
+var ult_trigger_log: Array = []          # audio/cut-in/frame evidence for M3 tests
 # ---- reload sfx staging
 var reload_sfx_in_done: bool = false
 var reload_sfx_rack_done: bool = false
@@ -779,6 +788,112 @@ func _build_particles() -> void:
 		mi.scale = Vector3(sz, sz, sz)
 		particles_root.add_child(mi)
 		dust.append({"node": mi, "base": mi.position, "phase": rng_d.randf() * TAU, "speed": rng_d.randf_range(0.25, 0.9), "size": sz, "drift": rng_d.randf_range(0.5, 1.6)})
+	_build_fx_pools()
+
+
+func _build_fx_pools() -> void:
+	# M3: warm every transient visual once. Gameplay only reconfigures these
+	# nodes; rapid shots, wrong hits and ult casts no longer allocate material,
+	# mesh or scene-node trees on the hot path.
+	var burst_mat := StandardMaterial3D.new()
+	burst_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	burst_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	burst_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	burst_mat.albedo_color = Color(1, 1, 1, 1)
+	burst_mat.albedo_texture = _glow_tex(Color(1, 1, 1), 0.5)
+	burst_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	burst_mat.billboard_keep_scale = true
+	burst_mat.no_depth_test = true
+	burst_mat.vertex_color_use_as_albedo = true
+	var burst_quad := QuadMesh.new()
+	burst_quad.size = Vector2(0.46, 0.46)
+	var shrink := Curve.new()
+	shrink.add_point(Vector2(0.0, 1.0))
+	shrink.add_point(Vector2(0.55, 0.85))
+	shrink.add_point(Vector2(1.0, 0.05))
+	burst_pool = []
+	for i in 8:
+		var p := CPUParticles3D.new()
+		p.name = "BurstPool_%d" % i
+		p.amount = 32
+		p.lifetime = 0.7
+		p.one_shot = true
+		p.emitting = false
+		p.explosiveness = 1.0
+		p.randomness = 0.55
+		p.local_coords = false
+		p.mesh = burst_quad
+		p.material_override = burst_mat
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		p.emission_sphere_radius = 0.08
+		p.spread = 180.0
+		p.gravity = Vector3(0.0, -3.5, 0.0)
+		p.damping_min = 2.2
+		p.damping_max = 3.5
+		p.scale_amount_min = 0.45
+		p.scale_amount_max = 1.0
+		p.scale_amount_curve = shrink
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		p.visible = false
+		particles_root.add_child(p)
+		burst_pool.append(p)
+
+	var ring_texture: GradientTexture2D = _ring_tex_shared()
+	var ring_mesh := QuadMesh.new()
+	ring_mesh.size = Vector2(1, 1)
+	shock_ring_pool = []
+	for i in 12:
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		mat.albedo_texture = ring_texture
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		mat.billboard_keep_scale = true
+		mat.no_depth_test = true
+		var mi := MeshInstance3D.new()
+		mi.name = "ShockRingPool_%d" % i
+		mi.mesh = ring_mesh
+		mi.material_override = mat
+		mi.visible = false
+		particles_root.add_child(mi)
+		shock_ring_pool.append(mi)
+
+	fragment_label_pool = []
+	for i in 64:
+		var lbl := Label3D.new()
+		lbl.name = "FragmentPool_%d" % i
+		lbl.font = Fonts.num()
+		lbl.font_size = 96
+		lbl.pixel_size = 0.0075
+		lbl.outline_size = 12
+		lbl.shaded = false
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.no_depth_test = true
+		lbl.render_priority = 6
+		lbl.visible = false
+		particles_root.add_child(lbl)
+		fragment_label_pool.append(lbl)
+
+	var shard_mesh := QuadMesh.new()
+	shard_mesh.size = Vector2(0.13, 0.13)
+	shard_pool = []
+	for i in 28:
+		var mat2 := StandardMaterial3D.new()
+		mat2.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat2.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat2.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		mat2.albedo_texture = _glow_tex(Color(1, 1, 1), 0.5)
+		mat2.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		mat2.billboard_keep_scale = true
+		mat2.no_depth_test = true
+		var shard := MeshInstance3D.new()
+		shard.name = "ShardPool_%d" % i
+		shard.mesh = shard_mesh
+		shard.material_override = mat2
+		shard.visible = false
+		particles_root.add_child(shard)
+		shard_pool.append(shard)
 
 
 func _build_muse() -> void:
@@ -965,6 +1080,12 @@ func _setup_audio() -> void:
 	voice = VoiceMgrScript.new()
 	voice.setup(self)
 	voice.on_cue_started = _on_voice_cue_started
+	# M3: decode every recurring hero cue once during startup. Ult SFX and its
+	# protected voiceline must enter their players in the same frame; first-use
+	# WAV decoding here previously delayed the voice by several hundred ms.
+	for h0 in Cfg.HERO_IDS:
+		for ev0 in Cfg.VOICE_EVENTS:
+			voice.load_stream(h0, ev0)
 	quote_player = AudioStreamPlayer.new()
 	quote_player.name = "QuoteVoice"
 	quote_player.bus = "Voice"
@@ -1083,7 +1204,10 @@ func _play_quote_voice_now(qid: String, q: Dictionary) -> float:
 	quote_stream_path = str(st.resource_path) if st.resource_path != "" else quote_path_used
 	quote_player.stop()
 	quote_player.stream = st
-	quote_player.volume_db = -1.0
+	# If an ultimate voice is still completing, give it audio priority while
+	# the English quote starts in its independent player.
+	var ult_voice_live: bool = voice != null and voice.current_event == "ult" and voice.is_playing()
+	quote_player.volume_db = -4.0 if ult_voice_live else -1.0
 	quote_player.stream_paused = false
 	quote_player.play()
 	_quote_play_counts[qid] = int(_quote_play_counts.get(qid, 0)) + 1
@@ -1201,6 +1325,8 @@ func _tick_voice(dt: float) -> void:
 func play_sfx(n: String) -> void:
 	sfx_calls[n] = int(sfx_calls.get(n, 0)) + 1
 	last_sfx = n
+	sfx_last_frame = Engine.get_process_frames()
+	sfx_last_usec = Time.get_ticks_usec()
 	var p: AudioStreamPlayer = sfx.get(n)
 	if p == null or p.stream == null:
 		return
@@ -1543,6 +1669,8 @@ func _set_mouse_captured(on: bool) -> void:
 	if not mouse_capture_enabled:
 		return
 	if selftest_mode or shots_mode:
+		if not on:
+			mouse_delta_captured = false
 		return
 	if on:
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
@@ -1555,6 +1683,8 @@ func _set_mouse_captured(on: bool) -> void:
 # ============================================================ run lifecycle
 
 func _reset_run_state() -> void:
+	fire_buffer_t = 0.0
+	ult_buffer_t = 0.0
 	for w in words:
 		_free_word(w)
 	words = []
@@ -1646,6 +1776,7 @@ func _clear_ult_state() -> void:
 func start_run(seed_override: int = 0) -> void:
 	state = GameState.PLAY
 	_reset_run_state()
+	ult_trigger_log.clear()
 	ult_energy = 0
 	ult_cast_lock = 0.0
 	_stop_quote_voice()
@@ -1836,31 +1967,29 @@ func _clear_words() -> void:
 
 
 func _spawn_burst(pos: Vector3, col: Color, count: int = 18, speed: float = 5.0, life: float = 0.7, big: bool = false) -> void:
-	# Simple CPU burst particles: additive billboard quads that fly out and shrink.
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat.albedo_color = Color(col.r, col.g, col.b, 1.0)
-	mat.albedo_texture = _glow_tex(Color(1, 1, 1), 0.5)
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	mat.billboard_keep_scale = true
-	mat.no_depth_test = true
-	var base := QuadMesh.new()
-	base.size = Vector2(1.0, 1.0) * (0.46 if not big else 0.7)
-	for i in count:
-		var mi := MeshInstance3D.new()
-		mi.mesh = base
-		mi.material_override = mat
-		mi.position = pos
-		particles_root.add_child(mi)
-		var a: float = TAU * float(i) / float(count) + float(i * 7 % 5) * 0.37
-		var el: float = (float(i % 5) - 2.0) * 0.42
-		var dir := Vector3(cos(a) * cos(el), sin(el), sin(a) * cos(el) * 0.5 + 0.25).normalized()
-		var sp: float = speed * (0.55 + 0.45 * float((i * 13) % 7) / 6.0)
-		var s := 0.55 + 0.65 * float((i * 5) % 4) / 3.0
-		mi.scale = Vector3(s, s, s)
-		dust.append({"fx": true, "node": mi, "vel": dir * sp, "life": life * (0.55 + 0.45 * float((i * 3) % 5) / 4.0), "max": life, "size": s, "mat": mat})
+	# M3: a resident one-shot emitter replaces dozens of new quads, materials
+	# and nodes for every shot. The pool bounds peak particle work to 8 bursts.
+	var emitter: CPUParticles3D = null
+	for e in burst_pool:
+		if not bool(e.emitting):
+			emitter = e
+			break
+	if emitter == null and not burst_pool.is_empty():
+		emitter = burst_pool[0]
+	if emitter == null:
+		return
+	emitter.emitting = false
+	emitter.visible = true
+	emitter.global_position = pos
+	emitter.amount = clampi(count, 1, 32)
+	emitter.lifetime = maxf(life, 0.08)
+	emitter.color = col
+	emitter.initial_velocity_min = speed * 0.55
+	emitter.initial_velocity_max = speed * 1.25
+	emitter.scale_amount_min = 0.55 if not big else 0.85
+	emitter.scale_amount_max = 1.15 if not big else 1.65
+	emitter.restart()
+	emitter.emitting = true
 
 
 func _clear_particles() -> void:
@@ -1875,6 +2004,10 @@ func _clear_particles() -> void:
 		else:
 			keep.append(d)
 	dust = keep
+	for e in burst_pool:
+		if e != null and is_instance_valid(e):
+			e.emitting = false
+			e.visible = false
 
 
 func _update_dust(dt: float, t: float) -> void:
@@ -1955,7 +2088,9 @@ func advance(dt: float, real_time: bool = false) -> void:
 		RoundPhase.FLYING:
 			phase_t += dt
 			_tick_reload(dt)
-			_tick_words_flying(dt)
+			_tick_input_buffer(dt)
+			if round_phase == RoundPhase.FLYING:
+				_tick_words_flying(dt)
 		RoundPhase.RESOLVED:
 			phase_t += dt
 			_tick_reload(dt)
@@ -2096,11 +2231,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				# v2: mouse click NEVER skips the RESOLVED feedback (the quote must play out);
 				# only Enter / Space skip. Left click only fires.
 				if round_phase == RoundPhase.FLYING:
-					fire_shot()
+					_request_fire_input()
 					get_viewport().set_input_as_handled()
 		elif me.pressed and me.button_index == MOUSE_BUTTON_RIGHT:
 			if state == GameState.PLAY:
-				use_ult()
+				_request_ult_input()
 				get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
@@ -2108,6 +2243,40 @@ func _unhandled_input(event: InputEvent) -> void:
 			aim_move(mm.relative)
 		elif state == GameState.PLAY:
 			aim_move(mm.relative)
+
+
+func _request_fire_input() -> Dictionary:
+	var r: Dictionary = fire_shot()
+	if not bool(r.get("fired", false)):
+		var why: String = str(r.get("reason", ""))
+		if why == "reloading" or why == "empty" or why == "hitstop":
+			fire_buffer_t = Cfg.FIRE_INPUT_BUFFER
+	return r
+
+
+func _request_ult_input() -> bool:
+	if use_ult():
+		ult_buffer_t = 0.0
+		return true
+	if ult_energy >= Cfg.ULT_ENERGY_MAX and ult_active_id == "" and (ult_cast_lock > 0.0 or hitstop_t > 0.0):
+		ult_buffer_t = Cfg.ULT_INPUT_BUFFER
+	return false
+
+
+func _tick_input_buffer(dt: float) -> void:
+	fire_buffer_t = maxf(0.0, fire_buffer_t - dt)
+	ult_buffer_t = maxf(0.0, ult_buffer_t - dt)
+	if state != GameState.PLAY or round_phase != RoundPhase.FLYING or hitstop_t > 0.0:
+		return
+	if fire_buffer_t > 0.0 and reload_t <= 0.0:
+		fire_buffer_t = 0.0
+		var shot := _request_fire_input()
+		if bool(shot.get("fired", false)) and round_phase != RoundPhase.FLYING:
+			ult_buffer_t = 0.0
+			return
+	if ult_buffer_t > 0.0 and ult_energy >= Cfg.ULT_ENERGY_MAX and ult_active_id == "" and ult_cast_lock <= 0.0:
+		ult_buffer_t = 0.0
+		use_ult()
 
 
 func aim_move(rel: Vector2) -> void:
@@ -2156,6 +2325,12 @@ func _apply_camera(dt: float, snap: bool = false) -> void:
 		var k: float = 1.0 - exp(-Cfg.AIM_SMOOTH * dt)
 		cam_yaw = lerp(cam_yaw, aim_yaw, k)
 		cam_pitch = lerp(cam_pitch, aim_pitch, k)
+		# Exponential smoothing is asymptotic. Snap the sub-pixel tail so a
+		# stationary mouse produces zero camera drift instead of turning forever.
+		if absf(aim_yaw - cam_yaw) < 0.00002:
+			cam_yaw = aim_yaw
+		if absf(aim_pitch - cam_pitch) < 0.00002:
+			cam_pitch = aim_pitch
 	# camera kick (recoil) decays quickly
 	var kick: float = cam_kick
 	if not snap:
@@ -2215,7 +2390,7 @@ func _input_key(k: int) -> void:
 			elif k == KEY_R:
 				start_reload()
 			elif k == KEY_F:
-				use_ult()
+				_request_ult_input()
 			elif k == KEY_ENTER or k == KEY_KP_ENTER or k == KEY_SPACE:
 				if round_phase == RoundPhase.RESOLVED:
 					skip_feedback()
@@ -2374,6 +2549,8 @@ func play_sfx_alt(primary: String, fallback: String) -> void:
 	# plays the primary file when present, otherwise the v1 fallback file when present.
 	sfx_calls[primary] = int(sfx_calls.get(primary, 0)) + 1
 	last_sfx = primary
+	sfx_last_frame = Engine.get_process_frames()
+	sfx_last_usec = Time.get_ticks_usec()
 	var p: AudioStreamPlayer = sfx.get(primary)
 	if p != null and p.stream != null:
 		if sfx_on:
@@ -2405,6 +2582,9 @@ func fire_shot() -> Dictionary:
 		return out
 	if round_phase == RoundPhase.INTRO:
 		out["reason"] = "intro"
+		return out
+	if hitstop_t > 0.0:
+		out["reason"] = "hitstop"
 		return out
 	if reload_t > 0.0:
 		out["reason"] = "reloading"
@@ -2670,6 +2850,8 @@ func _handle_word_reached_player(w: Dictionary) -> void:
 
 
 func _enter_resolved(outcome: String, pos: Vector3, correct: bool) -> void:
+	fire_buffer_t = 0.0
+	ult_buffer_t = 0.0
 	round_phase = RoundPhase.RESOLVED
 	phase_t = 0.0
 	phase_dur = clamp(Cfg.RESOLVE_TIME, Cfg.RESOLVE_TIME_MIN, Cfg.RESOLVE_TIME_MAX)
@@ -2835,6 +3017,28 @@ func use_ult() -> bool:
 	_spawn_cast_particles(hid)
 	ui.show_ult_cutin(hid, hero, ult_cutin_dur)
 	ui.set_ult_filter(hid, true, ult_dur)
+	var ult_player: AudioStreamPlayer = sfx.get("ult_" + hid)
+	var vhist: Array = voice.history if voice != null else []
+	var vrec: Dictionary = vhist[vhist.size() - 1] if not vhist.is_empty() else {}
+	ult_trigger_log.append({
+		"hero": hid,
+		"frame": Engine.get_process_frames(),
+		"sfx_frame": sfx_last_frame,
+		"voice_frame": int(vrec.get("frame", -1)),
+		"sfx_usec": sfx_last_usec,
+		"voice_usec": int(vrec.get("usec", 0)),
+		"sfx_playing": ult_player != null and ult_player.playing,
+		"sfx_dur": ult_player.stream.get_length() if ult_player != null and ult_player.stream != null else 0.0,
+		"voice_event": str(vrec.get("event", "")),
+		"voice_hero": str(vrec.get("hero", "")),
+		"voice_playing": voice != null and voice.is_playing(),
+		"voice_dur": voice.current_dur if voice != null else 0.0,
+		"cutin_active": ui.is_ult_cutin_active(),
+		"cutin_id": ui._ult_cutin_id,
+		"cutin_dur": ult_cutin_dur,
+	})
+	if ult_trigger_log.size() > 64:
+		ult_trigger_log.pop_front()
 	ult_bolt_gold = hid == "volt"
 	# --- hero-specific effects
 	match hid:
@@ -2995,9 +3199,9 @@ func _tick_fx_list(dt: float) -> void:
 		var n = f.get("node", null)
 		if float(f["t"]) >= life or n == null or not is_instance_valid(n):
 			if n != null and is_instance_valid(n):
-				if n.get_parent() != null:
-					n.get_parent().remove_child(n)
-				n.free()
+				n.visible = false
+				if n is Label3D:
+					n.text = ""
 			continue
 		match str(f["kind"]):
 			"fragment":
@@ -3032,9 +3236,9 @@ func _clear_fx() -> void:
 	for f in fx_list:
 		var n = f.get("node", null)
 		if n != null and is_instance_valid(n):
-			if n.get_parent() != null:
-				n.get_parent().remove_child(n)
-			n.free()
+			n.visible = false
+			if n is Label3D:
+				n.text = ""
 	fx_list = []
 
 
@@ -3047,25 +3251,17 @@ func _spawn_fragments(w: Dictionary, pos: Vector3, col: Color, count: int, speed
 	var text: String = str(w.get("word", ""))
 	if text == "":
 		return
-	var fnt: Font = Fonts.num()
 	for i in count:
 		var ch: String = text.substr(i % text.length(), 1)
 		if ch == " ":
 			ch = "•"
-		var lbl := Label3D.new()
-		lbl.name = "Frag"
+		var lbl: Label3D = _take_visible_pool_node(fragment_label_pool) as Label3D
+		if lbl == null:
+			break
 		lbl.text = ch
-		lbl.font = fnt
-		lbl.font_size = 96
-		lbl.pixel_size = 0.0075
 		lbl.modulate = Color(1, 1, 1, 1)
 		lbl.outline_modulate = Color(col.r * 0.4, col.g * 0.4, col.b * 0.4, 1.0)
-		lbl.outline_size = 12
-		lbl.shaded = false
-		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lbl.no_depth_test = true
-		lbl.render_priority = 6
-		particles_root.add_child(lbl)
+		lbl.visible = true
 		lbl.global_position = pos + Vector3(_rng.randf_range(-0.35, 0.35), _rng.randf_range(-0.25, 0.25), 0.1)
 		var a: float = TAU * float(i) / float(count) + _rng.randf_range(-0.3, 0.3)
 		var el: float = _rng.randf_range(-0.7, 0.9)
@@ -3081,53 +3277,44 @@ func _spawn_fragments(w: Dictionary, pos: Vector3, col: Color, count: int, speed
 func _spawn_hit_fragments(w: Dictionary, wpos: Vector3, hit_pos: Vector3, perfect: bool) -> void:
 	var col: Color = Color(1.0, 0.84, 0.32) if perfect else Color(0.45, 0.95, 1.0)
 	_spawn_fragments(w, wpos, col, 12, 6.5)
-	# extra neon shards (small additive quads)
+	# extra neon shards come from the same warmed ShardPool as every other hit.
 	for i in 8:
+		var shard: MeshInstance3D = _mk_burst_quad(col, 0.13)
+		if shard == null:
+			break
 		fx_list.append({
-			"kind": "burst", "node": _mk_burst_quad(col, 0.13), "t": 0.0, "life": 0.42,
+			"kind": "burst", "node": shard, "t": 0.0, "life": 0.42,
 			"vel": Vector3(_rng.randf_range(-3.5, 3.5), _rng.randf_range(-2.0, 3.6), _rng.randf_range(0.5, 2.5)),
 			"scale": _rng.randf_range(0.5, 1.0),
 		})
-		fx_list[-1]["node"].position = wpos + Vector3(_rng.randf_range(-0.3, 0.3), _rng.randf_range(-0.2, 0.2), 0.1)
+		shard.position = wpos + Vector3(_rng.randf_range(-0.3, 0.3), _rng.randf_range(-0.2, 0.2), 0.1)
 
 
-func _mk_burst_quad(col: Color, size: float) -> MeshInstance3D:
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+func _mk_burst_quad(col: Color, _size: float) -> MeshInstance3D:
+	var mi: MeshInstance3D = _take_visible_pool_node(shard_pool) as MeshInstance3D
+	if mi == null:
+		return null
+	var mat: StandardMaterial3D = mi.material_override as StandardMaterial3D
 	mat.albedo_color = Color(col.r, col.g, col.b, 0.95)
-	mat.albedo_texture = _glow_tex(Color(1, 1, 1), 0.5)
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	mat.billboard_keep_scale = true
-	mat.no_depth_test = true
-	var qm := QuadMesh.new()
-	qm.size = Vector2(size, size)
-	var mi := MeshInstance3D.new()
-	mi.mesh = qm
-	mi.material_override = mat
-	particles_root.add_child(mi)
+	mi.visible = true
 	return mi
 
 
+func _take_visible_pool_node(pool: Array):
+	for item in pool:
+		if item != null and is_instance_valid(item) and not bool((item as Node3D).visible):
+			return item
+	return null
+
+
 func _spawn_shock_ring(pos: Vector3, col: Color, size: float) -> void:
-	# expanding additive ring at the hit point
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	# M3: expand a warmed ring instead of allocating mesh + material per hit.
+	var mi: MeshInstance3D = _take_visible_pool_node(shock_ring_pool) as MeshInstance3D
+	if mi == null:
+		return
+	var mat: StandardMaterial3D = mi.material_override as StandardMaterial3D
 	mat.albedo_color = Color(col.r, col.g, col.b, 0.9)
-	mat.albedo_texture = _ring_tex_shared()
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	mat.billboard_keep_scale = true
-	mat.no_depth_test = true
-	var qm := QuadMesh.new()
-	qm.size = Vector2(1.0, 1.0)
-	var mi := MeshInstance3D.new()
-	mi.name = "ShockRing"
-	mi.mesh = qm
-	mi.material_override = mat
-	particles_root.add_child(mi)
+	mi.visible = true
 	mi.global_position = pos
 	mi.scale = Vector3.ONE * size * 0.35
 	fx_list.append({"kind": "ring", "node": mi, "mat": mat, "col": col, "t": 0.0, "life": 0.38, "scale0": size * 0.35, "scale1": size, "alpha": 0.9})
